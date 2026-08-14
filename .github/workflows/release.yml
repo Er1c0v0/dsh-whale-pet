@@ -34,7 +34,19 @@ jobs:
       - run: npm pack
       - run: node scripts/smoke-harness.mjs --package ./dsh-whale-pet-*.tgz
       - run: shasum -a 256 dsh-whale-pet-*.tgz > SHA256SUMS
-      - run: npm publish dsh-whale-pet-*.tgz --access public
+      - name: Publish package when the version is new
+        shell: bash
+        run: |
+          package_name=$(node -p "require('./package.json').name")
+          package_version=$(node -p "require('./package.json').version")
+          package_spec="${package_name}@${package_version}"
+          if npm view "${package_spec}" version >/dev/null 2>&1; then
+            echo "${package_spec} is already present in the registry; skipping publish."
+          elif [[ "${package_version}" == *-* ]]; then
+            npm publish dsh-whale-pet-*.tgz --access public --tag next --provenance
+          else
+            npm publish dsh-whale-pet-*.tgz --access public --tag latest --provenance
+          fi
       - uses: softprops/action-gh-release@v2
         with:
           files: |

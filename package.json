@@ -1,6 +1,6 @@
 {
   "name": "dsh-whale-pet",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.1",
   "description": "An unofficial whale-girl desktop pet for the DeepSeek Harness Web UI.",
   "keywords": [
     "deepseek",

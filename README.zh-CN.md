@@ -8,9 +8,6 @@
 
 宠物通过 Harness 官方的 `shell.overlay` 叠加插槽挂载，只反映当前选中的会话；不修改 Harness 源码、不抓取页面文字，也不使用已被移除的 `.dsh-plugin` 格式。运行时图片全部内嵌在 `client.js` 中，不依赖额外静态资源路由。
 
-> [!IMPORTANT]
-> 这是独立的社区项目，与 DeepSeek 官方没有隶属、赞助、背书或支持关系。
-
 ## 兼容性
 
 | 插件版本 | DeepSeek Harness | 界面 |
@@ -31,7 +28,7 @@ Harness 当前仍是开发预览版。兼容表之外的版本，只有通过本
 ## 安装
 
 ```bash
-dsh plugin --profile web add dsh-whale-pet@0.1.0
+dsh plugin --profile web add dsh-whale-pet@0.1.0-rc.1
 dsh --profile web --dump-config
 dsh --profile web
 ```
@@ -44,7 +41,7 @@ dsh --profile web
 pnpm install --frozen-lockfile
 pnpm check
 npm pack
-dsh plugin --profile web add ./dsh-whale-pet-0.1.0.tgz
+dsh plugin --profile web add ./dsh-whale-pet-0.1.0-rc.1.tgz
 ```
 
 ### 卸载

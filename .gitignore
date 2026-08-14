@@ -4,6 +4,7 @@ lib/
 coverage/
 playwright-report/
 test-results/
+.playwright-cli/
 artifacts/generated/
 character/generated/
 *.tgz

@@ -8,9 +8,6 @@ An unofficial whale-girl desktop pet for the [DeepSeek Harness](https://github.c
 
 The pet lives in Harness's additive `shell.overlay` slot, follows the currently selected session, and never patches Harness source files or scrapes UI text. All runtime artwork is packed into the plugin's `client.js`, so the Web server does not need an extra static-asset route.
 
-> [!IMPORTANT]
-> This is an independent community project. It is not created, sponsored, endorsed, or supported by DeepSeek.
-
 ## Compatibility
 
 | Plugin | DeepSeek Harness | Surface |
@@ -33,7 +30,7 @@ Harness is currently a developer preview. Versions outside this table are unsupp
 The package uses Harness's current profile-bundle format. It does **not** use the removed `.dsh-plugin` format.
 
 ```bash
-dsh plugin --profile web add dsh-whale-pet@0.1.0
+dsh plugin --profile web add dsh-whale-pet@0.1.0-rc.1
 dsh --profile web --dump-config
 dsh --profile web
 ```
@@ -46,7 +43,7 @@ dsh --profile web
 pnpm install --frozen-lockfile
 pnpm check
 npm pack
-dsh plugin --profile web add ./dsh-whale-pet-0.1.0.tgz
+dsh plugin --profile web add ./dsh-whale-pet-0.1.0-rc.1.tgz
 ```
 
 ### Uninstall
