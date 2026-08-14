@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "canvasSize": 512,
+  "webpQuality": 88,
+  "background": {
+    "minimumBrightness": 190,
+    "maximumChroma": 54,
+    "maximumColorDistance": 92,
+    "maximumLocalGradient": 30,
+    "featherRadius": 2
+  },
+  "workingAlignment": {
+    "mode": "alpha-bbox-bottom-center",
+    "manualOffsets": {
+      "working_0": { "x": 0, "y": 0 },
+      "working_1": { "x": 0, "y": 0 },
+      "working_2": { "x": 0, "y": 0 },
+      "working_3": { "x": 0, "y": 0 }
+    }
+  },
+  "sources": {
+    "blocked": "6231dd50e02cef64fd9791d62ee81d4a12a96ac048ea44e9909f430b41579b91",
+    "idle": "d78d981fa1feef3ad6159ad6b86f651e81c6931d118b305730d7145e18bc5ef1",
+    "need_input": "2b229eed1924da35fa323027faebe045f4531814649d47fa2400a334d526b570",
+    "ready": "44d440cc5f7834282a804fb28fc07909c068154103536d5923c0ae3ca714b3fb",
+    "reference": "8354beda160a90797968aa6a99c71e0f09f8e8e0ba7fab3b51a23764ae28067c",
+    "working_0": "71090a5874f4695ffa57f1351e633ebdc687f2407aa76c5f553cc08960264986",
+    "working_1": "04530fc242c37a83254548d274c4a15f36256e503fbdca159bd6e153c2542ea2",
+    "working_2": "43909500feda2c93c1a1370784d106646d55fa86220ffb79840625c8b41e8846",
+    "working_3": "b3d7c5044a8974bfd2b0079c8a8552501bee57174e8b9ee4b8a990042daba1e7"
+  }
+}

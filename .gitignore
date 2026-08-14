@@ -1,0 +1,10 @@
+.DS_Store
+node_modules/
+lib/
+coverage/
+playwright-report/
+test-results/
+artifacts/generated/
+character/generated/
+*.tgz
+*.log

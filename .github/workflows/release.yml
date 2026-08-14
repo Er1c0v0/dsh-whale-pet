@@ -1,0 +1,44 @@
+name: Publish release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Verify tag matches package version
+        run: |
+          package_version=$(node -p "require('./package.json').version")
+          test "v${package_version}" = "${GITHUB_REF_NAME}"
+      - run: pnpm check
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:visual
+      - run: npm install --global @deepseek-ai/dsh@0.1.0-rc.6
+      - run: npm pack
+      - run: node scripts/smoke-harness.mjs --package ./dsh-whale-pet-*.tgz
+      - run: shasum -a 256 dsh-whale-pet-*.tgz > SHA256SUMS
+      - run: npm publish dsh-whale-pet-*.tgz --access public
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dsh-whale-pet-*.tgz
+            SHA256SUMS
+            docs/working-preview.gif
+          prerelease: ${{ contains(github.ref_name, '-rc.') }}

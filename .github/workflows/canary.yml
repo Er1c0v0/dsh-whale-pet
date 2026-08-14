@@ -1,0 +1,28 @@
+name: Harness latest canary
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: npm install --global @deepseek-ai/dsh@latest
+      - run: npm pack
+      - run: node scripts/smoke-harness.mjs --package ./dsh-whale-pet-*.tgz --skip-browser
