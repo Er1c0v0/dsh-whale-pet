@@ -2,6 +2,7 @@
   "version": 1,
   "canvasSize": 512,
   "webpQuality": 84,
+  "idlePillowWebpQuality": 82,
   "alphaThreshold": 24,
   "background": {
     "minimumBrightness": 190,
@@ -50,6 +51,11 @@
   "sources": {
     "blocked": "6231dd50e02cef64fd9791d62ee81d4a12a96ac048ea44e9909f430b41579b91",
     "idle": "d78d981fa1feef3ad6159ad6b86f651e81c6931d118b305730d7145e18bc5ef1",
+    "idle_pillow_awake": "e50b400543ab91e8de2743374085524a4e84782d895c920fcd6ad3c3ebd0472b",
+    "idle_pillow_blink": "465ceed23bdbe96faa1ca3647988a55a2430fbd6437762e188dd05bb439605d8",
+    "idle_pillow_drowsy": "2cb995ceb39b6fad5076a4473b241072f31080e3274583c2c88e52bc3f19d8ea",
+    "idle_pillow_sleep": "d126e63c62ccd0df9a6f6521564a549d2f28b92518e24a0ef8b81741fe9ac979",
+    "idle_pillow_startle": "d552630cdc7d272ac3b9e2bfaf73167daca1fce9b78d099e494997c9df769dfc",
     "need_input": "2b229eed1924da35fa323027faebe045f4531814649d47fa2400a334d526b570",
     "ready": "44d440cc5f7834282a804fb28fc07909c068154103536d5923c0ae3ca714b3fb",
     "ready_0": "9acb8a34b39abdb5e982ce683d58b36ea194f2b9544a4e43094830af94d1ba3e",

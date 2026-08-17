@@ -4,13 +4,14 @@
 
 A whale-girl desktop pet plugin for the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) Web UI.
 
-| Working | Complete |
-|:---:|:---:|
-| ![Working animation](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/working-preview.gif) | ![Ready animation](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/ready-preview.gif) |
+| Idle | Working | Complete |
+|:---:|:---:|:---:|
+| ![Idle animation](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/idle-preview.gif) | ![Working animation](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/working-preview.gif) | ![Ready animation](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/ready-preview.gif) |
 
 ## Highlights
 
 - Mirrors five Harness states: idle, working, needs input, complete, and blocked.
+- Hugs a DeepSeek-whale-inspired pillow while idle, falls asleep after 40 seconds, and startles awake when hovered or focused.
 - Shows privacy-safe activity summaries from Harness presentation metadata.
 - Supports dragging, keyboard movement, position reset, collapse/restore, reduced motion, English, and Simplified Chinese.
 - Uses the official `shell.overlay` slot without patching Harness or scraping UI text.
@@ -54,6 +55,8 @@ pnpm test:visual
 npm pack
 node scripts/smoke-harness.mjs --package ./dsh-whale-pet-*.tgz
 ```
+
+Idle assets, frame order, and interaction timing have one source of truth in `src/client/idle-animation.json`. `pnpm assets:check` enforces the 700,000-byte runtime WebP budget; the current set uses 674,580 bytes, so review asset size before adding more artwork.
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for artwork and verification rules.
 

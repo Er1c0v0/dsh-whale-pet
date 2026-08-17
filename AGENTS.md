@@ -4,6 +4,7 @@
 
 - `src/index.ts` is the intentionally minimal Harness host entry point.
 - `src/client/` contains the React UI, state mapping, activity summaries, drag behavior, preferences, localization, styles, and assets.
+- `src/client/idle-animation.json` is the single source for idle asset names, frame order, and interaction timing; `useIdleBehavior.ts` owns the idle reducer and transitions.
 - `tests/*.spec.ts(x)` holds Vitest unit/component tests; `tests/visual/` contains Playwright fixtures and visual flows.
 - `character/` stores immutable source PNGs. Generated WebP inputs live under ignored `character/generated/`; tracked previews are written to `docs/`.
 - `scripts/` contains asset, license, bundle, package, and Harness smoke checks. `lib/` is generated.
@@ -48,3 +49,5 @@ Keep `README.md` and `README.zh-CN.md` concise and equivalent. Durable behavior 
 ## Compatibility & Assets
 
 Do not add DOM-selector fallbacks, patch Harness source, or register into the root slot. Preserve the profile-bundle and `shell.overlay` contracts. Never overwrite an existing source PNG; add a new attributed asset with its SHA-256 and compatible redistribution rights.
+
+Keep idle animation selectors inactive while `data-collapsed="true"`. Runtime WebPs have a 700,000-byte hard limit and currently total 674,580 bytes, so run `pnpm assets:check` and review headroom whenever artwork changes.

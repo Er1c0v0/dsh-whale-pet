@@ -11,13 +11,15 @@ const sourceDir = resolve(root, 'character')
 const outputDir = resolve(sourceDir, 'generated')
 const docsDir = resolve(root, 'docs')
 const config = JSON.parse(await readFile(resolve(root, 'assets.config.json'), 'utf8'))
+const idleAnimation = JSON.parse(await readFile(resolve(root, 'src/client/idle-animation.json'), 'utf8'))
 const workingNames = [
   'working_0', 'working_0_1', 'working_1', 'working_1_2',
   'working_2', 'working_2_3', 'working_3',
 ]
 const readyNames = ['ready_0', 'ready_1', 'ready', 'ready_3', 'ready_4']
+const idlePillowNames = idleAnimation.assets
 const runtimeAssets = [
-  { name: 'idle', source: 'idle' },
+  ...idlePillowNames.map(name => ({ name, source: name })),
   ...workingNames.map(name => ({ name, source: name })),
   { name: 'need_input', source: 'need_input' },
   ...readyNames.map(name => ({ name, source: name })),
@@ -337,6 +339,7 @@ const manifest = {
   workingAnchor: { centerX: targetCenter, bottom: targetBottom, height: targetHeight },
   readyAnchor: { centerX: readyTargetCenter },
   animations: {
+    idle: idleAnimation.awake,
     working: { delayMs: 220, frames: workingSequence },
     ready: { delayMs: 160, frames: readySequence },
   },
@@ -345,7 +348,7 @@ const manifest = {
 for (const name of runtimeNames) {
   const item = processed.get(name)
   const webp = await sharp(item.png).webp({
-    quality: config.webpQuality,
+    quality: idlePillowNames.includes(name) ? config.idlePillowWebpQuality : config.webpQuality,
     alphaQuality: 100,
     smartSubsample: true,
   }).toBuffer()
@@ -390,15 +393,16 @@ await writeFile(resolve(docsDir, 'contact-sheet.png'), contactSheet)
 
 async function writePreview(name, sequence, delay) {
   const gif = GIFEncoder()
-  for (const frameName of sequence) {
+  for (const [frameIndex, frameName] of sequence.entries()) {
     const frame = await sharp({
       create: { width: cell, height: cell, channels: 4, background: '#dcecf7' },
     }).composite([{ input: await sharp(processed.get(frameName).png).resize(cell, cell).png().toBuffer(), left: 0, top: 0 }])
       .raw()
       .toBuffer()
     const palette = quantize(frame, 256)
-    const index = applyPalette(frame, palette)
-    gif.writeFrame(index, cell, cell, { palette, delay })
+    const indexedPixels = applyPalette(frame, palette)
+    const frameDelay = Array.isArray(delay) ? delay[frameIndex] ?? delay[0] : delay
+    gif.writeFrame(indexedPixels, cell, cell, { palette, delay: frameDelay })
   }
   gif.finish()
   const gifBytes = gif.bytes()
@@ -408,5 +412,6 @@ async function writePreview(name, sequence, delay) {
 
 await writePreview('working-preview.gif', workingSequence, 220)
 await writePreview('ready-preview.gif', readySequence, 160)
+await writePreview('idle-preview.gif', idleAnimation.preview.frames, idleAnimation.preview.durationsMs)
 
 console.log(`Generated ${runtimeNames.length} runtime assets in ${outputDir}`)

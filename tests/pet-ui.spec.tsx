@@ -147,6 +147,64 @@ describe('WhalePet UI', () => {
     expect(screen.queryByText("I'm right here!")).not.toBeInTheDocument()
   })
 
+  it('falls asleep after 40 seconds and wakes with a startled greeting on hover', () => {
+    vi.useFakeTimers()
+    const { container } = mount()
+    const pet = screen.getByRole('button', { name: /current state: Idle/ })
+    const shell = container.querySelector('.dwp-shell')!
+    const image = container.querySelector('.dwp-petArt .dwp-image')!
+
+    expect(shell).toHaveAttribute('data-idle-phase', 'awake')
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_awake.webp'))
+    act(() => { vi.advanceTimersByTime(39_999) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'awake')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'drowsy')
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_drowsy.webp'))
+    act(() => { vi.advanceTimersByTime(650) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'sleeping')
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_sleep.webp'))
+    expect(container.querySelector('.dwp-sleepZzz')).toHaveTextContent('Zzz')
+
+    fireEvent.pointerEnter(pet)
+    expect(shell).toHaveAttribute('data-idle-phase', 'waking')
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_startle.webp'))
+    expect(container.querySelector('.dwp-sleepZzz')).not.toBeInTheDocument()
+    expect(screen.getByText("Oh—you’re here!")).toBeVisible()
+    act(() => { vi.advanceTimersByTime(420) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'awake')
+  })
+
+  it('restarts the 40-second idle timer after interaction', () => {
+    vi.useFakeTimers()
+    const { container } = mount()
+    const pet = screen.getByRole('button', { name: /current state: Idle/ })
+    const shell = container.querySelector('.dwp-shell')!
+    act(() => { vi.advanceTimersByTime(30_000) })
+    fireEvent.pointerEnter(pet)
+    act(() => { vi.advanceTimersByTime(20_000) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'awake')
+    fireEvent.pointerLeave(pet)
+    act(() => { vi.advanceTimersByTime(39_999) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'awake')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'drowsy')
+  })
+
+  it('resets the idle state machine when the runtime leaves idle', () => {
+    vi.useFakeTimers()
+    const { container, source } = mount()
+    const shell = container.querySelector('.dwp-shell')!
+    act(() => { vi.advanceTimersByTime(40_000) })
+    act(() => { vi.advanceTimersByTime(650) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'sleeping')
+    act(() => { source.set({ state: 'working' }) })
+    expect(shell).not.toHaveAttribute('data-idle-phase')
+    act(() => { source.set({ state: 'idle' }) })
+    expect(shell).toHaveAttribute('data-idle-phase', 'awake')
+    expect(container.querySelector('.dwp-sleepZzz')).not.toBeInTheDocument()
+  })
+
   it('keeps the idle greeting but disables movement for reduced motion', () => {
     vi.useFakeTimers()
     Object.defineProperty(globalThis, 'matchMedia', {
@@ -158,6 +216,25 @@ describe('WhalePet UI', () => {
     act(() => { vi.advanceTimersByTime(500) })
     expect(screen.getByText("I'm right here!")).toBeVisible()
     expect(container.querySelector('.dwp-shell')).toHaveAttribute('data-idle-interacting', 'false')
+  })
+
+  it('wakes sleeping reduced-motion pets without a startle transition', () => {
+    vi.useFakeTimers()
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    })
+    const { container } = mount()
+    const pet = screen.getByRole('button', { name: /current state: Idle/ })
+    act(() => { vi.advanceTimersByTime(40_000) })
+    act(() => { vi.advanceTimersByTime(650) })
+    expect(container.querySelector('.dwp-shell')).toHaveAttribute('data-idle-phase', 'sleeping')
+    fireEvent.pointerEnter(pet)
+    expect(container.querySelector('.dwp-shell')).toHaveAttribute('data-idle-phase', 'awake')
+    expect(container.querySelector('.dwp-petArt .dwp-image')).toHaveAttribute(
+      'src',
+      expect.stringContaining('idle_pillow_awake.webp'),
+    )
   })
 
   it('shows each work summary for 3.5 seconds and resets when it changes', () => {

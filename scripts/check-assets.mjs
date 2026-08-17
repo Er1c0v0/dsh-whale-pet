@@ -5,14 +5,16 @@ import sharp from 'sharp'
 
 const root = resolve(import.meta.dirname, '..')
 const config = JSON.parse(await readFile(resolve(root, 'assets.config.json'), 'utf8'))
+const idleAnimation = JSON.parse(await readFile(resolve(root, 'src/client/idle-animation.json'), 'utf8'))
 const outputDir = resolve(root, 'character/generated')
 const workingNames = [
   'working_0', 'working_0_1', 'working_1', 'working_1_2',
   'working_2', 'working_2_3', 'working_3',
 ]
 const readyNames = ['ready_0', 'ready_1', 'ready', 'ready_3', 'ready_4']
+const idlePillowNames = idleAnimation.assets
 const runtimeAssets = [
-  { name: 'idle', source: 'idle' },
+  ...idlePillowNames.map(name => ({ name, source: name })),
   ...workingNames.map(name => ({ name, source: name })),
   { name: 'need_input', source: 'need_input' },
   ...readyNames.map(name => ({ name, source: name })),
@@ -63,6 +65,21 @@ const expectedReadyAnimation = { delayMs: 160, frames: readyNames }
 if (JSON.stringify(manifest.animations?.ready) !== JSON.stringify(expectedReadyAnimation)) {
   failures.push('ready animation manifest does not match the runtime sequence')
 }
+if (JSON.stringify(manifest.animations?.idle) !== JSON.stringify(idleAnimation.awake)) {
+  failures.push('idle animation manifest does not match the runtime sequence')
+}
+const idleSequences = [idleAnimation.awake, idleAnimation.preview]
+if (idleSequences.some(sequence => sequence.frames.length !== sequence.durationsMs.length)) {
+  failures.push('idle animation frames and durations must have matching lengths')
+}
+const configuredIdleNames = new Set(idlePillowNames)
+const referencedIdleNames = [
+  ...Object.values(idleAnimation.phases),
+  ...idleSequences.flatMap(sequence => sequence.frames),
+]
+if (referencedIdleNames.some(name => !configuredIdleNames.has(name))) {
+  failures.push('idle animation references an asset missing from its asset list')
+}
 const readyBounds = readyNames.map(name => manifest.assets[name].bounds)
 const readyCenter = manifest.readyAnchor?.centerX
 if (typeof readyCenter !== 'number') failures.push('ready anchor is missing from the manifest')
@@ -89,8 +106,10 @@ if (manifest.assets.launcher?.cropRationale !== config.launcherCropRationale) {
 await access(resolve(outputDir, 'contact-sheet.png'))
 await access(resolve(outputDir, 'working-preview.gif'))
 await access(resolve(outputDir, 'ready-preview.gif'))
+await access(resolve(outputDir, 'idle-preview.gif'))
 const workingPreviewBytes = (await stat(resolve(outputDir, 'working-preview.gif'))).size
 const readyPreviewBytes = (await stat(resolve(outputDir, 'ready-preview.gif'))).size
+const idlePreviewBytes = (await stat(resolve(outputDir, 'idle-preview.gif'))).size
 if (totalBytes > config.validation.maximumRuntimeWebpBytes) {
   failures.push(`runtime WebP total ${totalBytes} bytes exceeds ${config.validation.maximumRuntimeWebpBytes}`)
 }
@@ -99,5 +118,5 @@ if (failures.length > 0) {
   console.error(failures.map(message => `- ${message}`).join('\n'))
   process.exitCode = 1
 } else {
-  console.log(`Assets OK: ${runtimeAssets.length} WebP files, ${totalBytes} bytes; preview GIFs ${workingPreviewBytes + readyPreviewBytes} bytes`)
+  console.log(`Assets OK: ${runtimeAssets.length} WebP files, ${totalBytes} bytes; preview GIFs ${workingPreviewBytes + readyPreviewBytes + idlePreviewBytes} bytes`)
 }

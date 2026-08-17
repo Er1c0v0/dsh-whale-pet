@@ -4,13 +4,14 @@
 
 一个运行在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) Web UI 中的鲸鱼娘桌面宠物插件。
 
-| 工作中 | 已完成 |
-|:---:|:---:|
-| ![工作动画](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/working-preview.gif) | ![完成动画](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/ready-preview.gif) |
+| 待机 | 工作中 | 已完成 |
+|:---:|:---:|:---:|
+| ![待机动画](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/idle-preview.gif) | ![工作动画](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/working-preview.gif) | ![完成动画](https://raw.githubusercontent.com/Er1c0v0/dsh-whale-pet/main/docs/ready-preview.gif) |
 
 ## 主要功能
 
 - 映射 Harness 的五种状态：待机、工作中、需要操作、任务完成和遇到问题。
+- 待机时抱着 DeepSeek 鲸鱼标识启发的抱枕，40 秒后入睡，鼠标悬停或键盘聚焦时会惊醒。
 - 使用 Harness 提供的展示元数据生成隐私安全的工作摘要。
 - 支持拖拽、键盘移动、位置重置、折叠/恢复、减少动态效果、中英文界面。
 - 仅使用官方 `shell.overlay` 插槽，不修改 Harness，也不抓取界面文字。
@@ -54,6 +55,8 @@ pnpm test:visual
 npm pack
 node scripts/smoke-harness.mjs --package ./dsh-whale-pet-*.tgz
 ```
+
+待机资源、帧顺序和交互时序统一以 `src/client/idle-animation.json` 为单一数据源。`pnpm assets:check` 会强制检查 700,000 字节的运行时 WebP 上限；当前资源占用 674,580 字节，继续增加美术资源前需先评估体积。
 
 美术与验证规则见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 

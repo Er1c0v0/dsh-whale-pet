@@ -1,0 +1,43 @@
+{
+  "assets": [
+    "idle_pillow_awake",
+    "idle_pillow_blink",
+    "idle_pillow_drowsy",
+    "idle_pillow_sleep",
+    "idle_pillow_startle"
+  ],
+  "phases": {
+    "awake": "idle_pillow_awake",
+    "drowsy": "idle_pillow_drowsy",
+    "sleeping": "idle_pillow_sleep",
+    "waking": "idle_pillow_startle"
+  },
+  "awake": {
+    "frames": [
+      "idle_pillow_awake",
+      "idle_pillow_blink",
+      "idle_pillow_awake",
+      "idle_pillow_blink"
+    ],
+    "durationsMs": [2700, 140, 1800, 120]
+  },
+  "preview": {
+    "frames": [
+      "idle_pillow_awake",
+      "idle_pillow_blink",
+      "idle_pillow_awake",
+      "idle_pillow_drowsy",
+      "idle_pillow_sleep",
+      "idle_pillow_startle",
+      "idle_pillow_awake"
+    ],
+    "durationsMs": [1400, 160, 900, 650, 1500, 420, 800]
+  },
+  "timing": {
+    "greetingDelayMs": 500,
+    "sleepDelayMs": 40000,
+    "drowsyDurationMs": 650,
+    "wakeDurationMs": 420,
+    "wakeBubbleDurationMs": 1800
+  }
+}
