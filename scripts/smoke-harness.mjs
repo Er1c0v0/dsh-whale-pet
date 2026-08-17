@@ -82,6 +82,15 @@ async function dismissFirstRunNotice(page) {
   }
 }
 
+async function waitForElementSize(page, selector, expectedSize) {
+  await page.waitForFunction(({ target, expected }) => {
+    const element = document.querySelector(target)
+    if (!(element instanceof HTMLElement)) return false
+    const box = element.getBoundingClientRect()
+    return Math.abs(box.width - expected) < 1 && Math.abs(box.height - expected) < 1
+  }, { target: selector, expected: expectedSize })
+}
+
 try {
   runDsh(['plugin', '--profile', 'web', 'add', packagePath])
   const composed = runDsh(['--profile', 'web', '--dump-config'])
@@ -113,6 +122,14 @@ try {
         }
         await dismissFirstRunNotice(page)
         const petButton = pet.getByRole('button')
+        await waitForElementSize(page, '.dwp-pet', 256)
+        await petButton.hover()
+        const greeting = page.locator('.dwp-bubble')
+        await greeting.waitFor({ state: 'visible', timeout: 2000 })
+        const greetingText = (await greeting.textContent())?.trim()
+        if (greetingText !== "I'm right here!" && greetingText !== '我在这里～') {
+          throw new Error(`unexpected idle greeting: ${greetingText ?? '<empty>'}`)
+        }
         await petButton.click()
         try {
           await page.locator('.dwp-panel').waitFor({ state: 'visible', timeout: 5000 })
@@ -120,6 +137,19 @@ try {
           const expanded = await petButton.getAttribute('aria-expanded')
           throw new Error(`${String(error)}\naria-expanded=${expanded}\nBrowser errors:\n${consoleErrors.join('\n')}\nHarness output:\n${installed.output()}`)
         }
+        if (await page.locator('.dwp-size,.dwp-toggle').count() !== 0) {
+          throw new Error('retired size or animation controls are still visible')
+        }
+        await page.getByRole('button', { name: /Collapse pet|折叠宠物/ }).click()
+        const launcher = page.getByRole('button', { name: /Restore pet|恢复宠物/ })
+        await launcher.waitFor({ state: 'visible', timeout: 5000 })
+        await waitForElementSize(page, '.dwp-launcher', 96)
+        if (await launcher.locator('[data-asset="launcher"]').getAttribute('data-asset') !== 'launcher') {
+          throw new Error('collapsed launcher does not use the chibi asset')
+        }
+        await launcher.click()
+        await page.getByRole('button', { name: /Whale-girl pet|鲸鱼娘宠物/ }).waitFor({ state: 'visible' })
+        await waitForElementSize(page, '.dwp-pet', 256)
         if (consoleErrors.length > 0) throw new Error(`browser console errors:\n${consoleErrors.join('\n')}`)
       } finally {
         await browser.close()

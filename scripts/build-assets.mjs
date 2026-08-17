@@ -11,7 +11,31 @@ const sourceDir = resolve(root, 'character')
 const outputDir = resolve(sourceDir, 'generated')
 const docsDir = resolve(root, 'docs')
 const config = JSON.parse(await readFile(resolve(root, 'assets.config.json'), 'utf8'))
-const runtimeNames = ['idle', 'working_0', 'working_1', 'working_2', 'working_3', 'need_input', 'ready', 'blocked']
+const workingNames = [
+  'working_0', 'working_0_1', 'working_1', 'working_1_2',
+  'working_2', 'working_2_3', 'working_3',
+]
+const readyNames = ['ready_0', 'ready_1', 'ready', 'ready_3', 'ready_4']
+const runtimeAssets = [
+  { name: 'idle', source: 'idle' },
+  ...workingNames.map(name => ({ name, source: name })),
+  { name: 'need_input', source: 'need_input' },
+  ...readyNames.map(name => ({ name, source: name })),
+  { name: 'blocked', source: 'blocked' },
+  {
+    name: 'launcher',
+    source: 'reference',
+    crop: config.launcherCrop,
+    cropRationale: config.launcherCropRationale,
+  },
+]
+const runtimeNames = runtimeAssets.map(asset => asset.name)
+const workingSequence = [
+  'working_0', 'working_0_1', 'working_1', 'working_1_2',
+  'working_2', 'working_2_3', 'working_3', 'working_2_3',
+  'working_2', 'working_1_2', 'working_1', 'working_0_1',
+]
+const readySequence = [...readyNames]
 
 const sha256 = buffer => createHash('sha256').update(buffer).digest('hex')
 const median = values => {
@@ -135,6 +159,44 @@ function removeConnectedBackground(input, width, height) {
   return { data: output, background: bg, removedPixels: tail }
 }
 
+function keepLargestAlphaComponent(input, width, height, threshold = 24) {
+  const output = Buffer.from(input)
+  const visited = new Uint8Array(width * height)
+  const queue = new Int32Array(width * height)
+  let largest = []
+  for (let start = 0; start < width * height; start += 1) {
+    if (visited[start] !== 0 || input[start * 4 + 3] <= threshold) continue
+    let head = 0
+    let tail = 0
+    const component = []
+    visited[start] = 1
+    queue[tail++] = start
+    while (head < tail) {
+      const pixel = queue[head++]
+      component.push(pixel)
+      const x = pixel % width
+      const y = Math.floor(pixel / width)
+      for (const neighbor of [
+        x > 0 ? pixel - 1 : -1,
+        x + 1 < width ? pixel + 1 : -1,
+        y > 0 ? pixel - width : -1,
+        y + 1 < height ? pixel + width : -1,
+      ]) {
+        if (neighbor < 0 || visited[neighbor] !== 0 || input[neighbor * 4 + 3] <= threshold) continue
+        visited[neighbor] = 1
+        queue[tail++] = neighbor
+      }
+    }
+    if (component.length > largest.length) largest = component
+  }
+  const keep = new Uint8Array(width * height)
+  for (const pixel of largest) keep[pixel] = 1
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    if (keep[pixel] === 0) output[pixel * 4 + 3] = 0
+  }
+  return output
+}
+
 function alphaBounds(data, width, height, threshold = 24) {
   let left = width
   let top = height
@@ -150,68 +212,134 @@ function alphaBounds(data, width, height, threshold = 24) {
     }
   }
   if (right < left || bottom < top) throw new Error('asset has no visible foreground')
-  return { left, top, right, bottom, centerX: (left + right) / 2 }
-}
-
-async function shiftCanvas(buffer, width, height, dx, dy) {
-  if (dx === 0 && dy === 0) return buffer
-  const cropLeft = Math.max(0, -dx)
-  const cropTop = Math.max(0, -dy)
-  const cropWidth = width - Math.abs(dx)
-  const cropHeight = height - Math.abs(dy)
-  const cropped = await sharp(buffer)
-    .extract({ left: cropLeft, top: cropTop, width: cropWidth, height: cropHeight })
-    .png()
-    .toBuffer()
-  return sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite([{ input: cropped, left: Math.max(0, dx), top: Math.max(0, dy) }])
-    .png()
-    .toBuffer()
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left + 1,
+    height: bottom - top + 1,
+    centerX: (left + right) / 2,
+  }
 }
 
 await mkdir(outputDir, { recursive: true })
 await mkdir(docsDir, { recursive: true })
 const processed = new Map()
-for (const name of runtimeNames) {
-  const source = await readFile(resolve(sourceDir, `${name}.png`))
+for (const asset of runtimeAssets) {
+  const { name, source: sourceName, crop, cropRationale } = asset
+  const source = await readFile(resolve(sourceDir, `${sourceName}.png`))
   const actualHash = sha256(source)
-  if (actualHash !== config.sources[name]) {
-    throw new Error(`${name}.png hash mismatch: expected ${config.sources[name]}, got ${actualHash}`)
+  if (actualHash !== config.sources[sourceName]) {
+    throw new Error(`${sourceName}.png hash mismatch: expected ${config.sources[sourceName]}, got ${actualHash}`)
   }
-  const decoded = await sharp(source).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const input = crop === undefined ? sharp(source) : sharp(source).extract(crop)
+  const decoded = await input.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const removed = removeConnectedBackground(decoded.data, decoded.info.width, decoded.info.height)
-  const resized = await sharp(removed.data, {
+  const foregroundData = name === 'launcher'
+    ? keepLargestAlphaComponent(removed.data, decoded.info.width, decoded.info.height, config.alphaThreshold)
+    : removed.data
+  const foregroundBounds = name === 'launcher'
+    ? alphaBounds(foregroundData, decoded.info.width, decoded.info.height, config.alphaThreshold)
+    : undefined
+  let foreground = sharp(foregroundData, {
     raw: { width: decoded.info.width, height: decoded.info.height, channels: 4 },
-  }).resize(config.canvasSize, config.canvasSize, { fit: 'fill' }).png().toBuffer()
+  })
+  if (foregroundBounds !== undefined) {
+    foreground = foreground.extract({
+      left: foregroundBounds.left,
+      top: foregroundBounds.top,
+      width: foregroundBounds.width,
+      height: foregroundBounds.height,
+    })
+  }
+  const resized = await foreground.resize(config.canvasSize, config.canvasSize, {
+    fit: 'contain',
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+  }).png().toBuffer()
   const raw = await sharp(resized).raw().toBuffer({ resolveWithObject: true })
   processed.set(name, {
+    sourceName,
     sourceHash: actualHash,
+    crop,
+    cropRationale,
     background: removed.background,
     removedPixels: removed.removedPixels,
     png: resized,
-    bounds: alphaBounds(raw.data, raw.info.width, raw.info.height),
+    bounds: alphaBounds(raw.data, raw.info.width, raw.info.height, config.alphaThreshold),
   })
 }
 
-const working = runtimeNames.filter(name => name.startsWith('working_'))
-const targetCenter = median(working.map(name => Math.round(processed.get(name).bounds.centerX)))
-const targetBottom = median(working.map(name => processed.get(name).bounds.bottom))
-for (const name of working) {
+const targetHeight = median(workingNames.map(name => processed.get(name).bounds.height))
+const targetCenter = median(workingNames.map(name => Math.round(processed.get(name).bounds.centerX)))
+const targetBottom = median(workingNames.map(name => processed.get(name).bounds.bottom))
+for (const name of workingNames) {
   const item = processed.get(name)
   const manual = config.workingAlignment.manualOffsets[name]
-  const dx = Math.round(targetCenter - item.bounds.centerX) + manual.x
-  const dy = Math.round(targetBottom - item.bounds.bottom) + manual.y
-  item.offset = { x: dx, y: dy }
-  item.png = await shiftCanvas(item.png, config.canvasSize, config.canvasSize, dx, dy)
+  const crop = await sharp(item.png).extract({
+    left: item.bounds.left,
+    top: item.bounds.top,
+    width: item.bounds.width,
+    height: item.bounds.height,
+  }).resize({ height: targetHeight }).png().toBuffer()
+  const resized = await sharp(crop).metadata()
+  const left = Math.round(targetCenter - resized.width / 2) + manual.x
+  const top = targetBottom - resized.height + 1 + manual.y
+  if (left < 0 || top < 0 || left + resized.width > config.canvasSize || top + resized.height > config.canvasSize) {
+    throw new Error(`${name} cannot fit normalized working canvas`)
+  }
+  item.offset = { x: left - item.bounds.left, y: top - item.bounds.top }
+  item.scale = targetHeight / item.bounds.height
+  item.png = await sharp({
+    create: {
+      width: config.canvasSize,
+      height: config.canvasSize,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  }).composite([{ input: crop, left, top }]).png().toBuffer()
   const raw = await sharp(item.png).raw().toBuffer({ resolveWithObject: true })
-  item.bounds = alphaBounds(raw.data, raw.info.width, raw.info.height)
+  item.bounds = alphaBounds(raw.data, raw.info.width, raw.info.height, config.alphaThreshold)
+}
+
+const readyTargetCenter = median(readyNames.map(name => processed.get(name).bounds.centerX))
+for (const name of readyNames) {
+  const item = processed.get(name)
+  const crop = await sharp(item.png).extract({
+    left: item.bounds.left,
+    top: item.bounds.top,
+    width: item.bounds.width,
+    height: item.bounds.height,
+  }).png().toBuffer()
+  const left = Math.round(readyTargetCenter - item.bounds.width / 2)
+    + config.readyAlignment.manualXOffsets[name]
+  const top = item.bounds.top
+  if (left < 0 || left + item.bounds.width > config.canvasSize) {
+    throw new Error(`${name} cannot fit horizontally aligned ready canvas`)
+  }
+  item.offset = { x: left - item.bounds.left, y: 0 }
+  item.png = await sharp({
+    create: {
+      width: config.canvasSize,
+      height: config.canvasSize,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  }).composite([{ input: crop, left, top }]).png().toBuffer()
+  const raw = await sharp(item.png).raw().toBuffer({ resolveWithObject: true })
+  item.bounds = alphaBounds(raw.data, raw.info.width, raw.info.height, config.alphaThreshold)
 }
 
 const manifest = {
   version: 1,
   generatedAt: new Date().toISOString(),
   canvasSize: config.canvasSize,
-  workingAnchor: { centerX: targetCenter, bottom: targetBottom },
+  workingAnchor: { centerX: targetCenter, bottom: targetBottom, height: targetHeight },
+  readyAnchor: { centerX: readyTargetCenter },
+  animations: {
+    working: { delayMs: 220, frames: workingSequence },
+    ready: { delayMs: 160, frames: readySequence },
+  },
   assets: {},
 }
 for (const name of runtimeNames) {
@@ -223,12 +351,15 @@ for (const name of runtimeNames) {
   }).toBuffer()
   await writeFile(resolve(outputDir, `${name}.webp`), webp)
   manifest.assets[name] = {
-    source: `../${name}.png`,
+    source: `../${item.sourceName}.png`,
     sourceSha256: item.sourceHash,
     outputSha256: sha256(webp),
     bytes: webp.byteLength,
     backgroundRgb: item.background,
     removedPixels: item.removedPixels,
+    ...(item.crop === undefined ? {} : { crop: item.crop }),
+    ...(item.cropRationale === undefined ? {} : { cropRationale: item.cropRationale }),
+    ...(item.scale === undefined ? {} : { scale: item.scale }),
     offset: item.offset ?? { x: 0, y: 0 },
     bounds: item.bounds,
   }
@@ -236,39 +367,46 @@ for (const name of runtimeNames) {
 await writeFile(resolve(outputDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 
 const cell = 256
+const columns = 4
+const rows = Math.ceil(runtimeNames.length / columns)
 const labels = runtimeNames.map((name, index) => {
-  const x = (index % 4) * cell
-  const y = Math.floor(index / 4) * cell
+  const x = (index % columns) * cell
+  const y = Math.floor(index / columns) * cell
   return `<text x="${x + 10}" y="${y + 24}" font-family="sans-serif" font-size="16" fill="#17324d">${name}</text>`
 }).join('')
-const labelSvg = Buffer.from(`<svg width="${cell * 4}" height="${cell * 2}" xmlns="http://www.w3.org/2000/svg">${labels}</svg>`)
+const labelSvg = Buffer.from(`<svg width="${cell * columns}" height="${cell * rows}" xmlns="http://www.w3.org/2000/svg">${labels}</svg>`)
 const contactBase = sharp({
-  create: { width: cell * 4, height: cell * 2, channels: 4, background: '#dcecf7' },
+  create: { width: cell * columns, height: cell * rows, channels: 4, background: '#dcecf7' },
 })
 const contactComposites = []
 for (const [index, name] of runtimeNames.entries()) {
   const image = await sharp(processed.get(name).png).resize(cell, cell).png().toBuffer()
-  contactComposites.push({ input: image, left: (index % 4) * cell, top: Math.floor(index / 4) * cell })
+  contactComposites.push({ input: image, left: (index % columns) * cell, top: Math.floor(index / columns) * cell })
 }
 contactComposites.push({ input: labelSvg, left: 0, top: 0 })
 const contactSheet = await contactBase.composite(contactComposites).png().toBuffer()
 await writeFile(resolve(outputDir, 'contact-sheet.png'), contactSheet)
 await writeFile(resolve(docsDir, 'contact-sheet.png'), contactSheet)
 
-const gif = GIFEncoder()
-for (const name of ['working_0', 'working_1', 'working_2', 'working_3', 'working_2', 'working_1']) {
-  const frame = await sharp({
-    create: { width: cell, height: cell, channels: 4, background: '#dcecf7' },
-  }).composite([{ input: await sharp(processed.get(name).png).resize(cell, cell).png().toBuffer(), left: 0, top: 0 }])
-    .raw()
-    .toBuffer()
-  const palette = quantize(frame, 256)
-  const index = applyPalette(frame, palette)
-  gif.writeFrame(index, cell, cell, { palette, delay: 600 })
+async function writePreview(name, sequence, delay) {
+  const gif = GIFEncoder()
+  for (const frameName of sequence) {
+    const frame = await sharp({
+      create: { width: cell, height: cell, channels: 4, background: '#dcecf7' },
+    }).composite([{ input: await sharp(processed.get(frameName).png).resize(cell, cell).png().toBuffer(), left: 0, top: 0 }])
+      .raw()
+      .toBuffer()
+    const palette = quantize(frame, 256)
+    const index = applyPalette(frame, palette)
+    gif.writeFrame(index, cell, cell, { palette, delay })
+  }
+  gif.finish()
+  const gifBytes = gif.bytes()
+  await writeFile(resolve(outputDir, name), gifBytes)
+  await writeFile(resolve(docsDir, name), gifBytes)
 }
-gif.finish()
-const gifBytes = gif.bytes()
-await writeFile(resolve(outputDir, 'working-preview.gif'), gifBytes)
-await writeFile(resolve(docsDir, 'working-preview.gif'), gifBytes)
+
+await writePreview('working-preview.gif', workingSequence, 220)
+await writePreview('ready-preview.gif', readySequence, 160)
 
 console.log(`Generated ${runtimeNames.length} runtime assets in ${outputDir}`)

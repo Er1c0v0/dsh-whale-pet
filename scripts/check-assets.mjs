@@ -6,7 +6,19 @@ import sharp from 'sharp'
 const root = resolve(import.meta.dirname, '..')
 const config = JSON.parse(await readFile(resolve(root, 'assets.config.json'), 'utf8'))
 const outputDir = resolve(root, 'character/generated')
-const runtimeNames = ['idle', 'working_0', 'working_1', 'working_2', 'working_3', 'need_input', 'ready', 'blocked']
+const workingNames = [
+  'working_0', 'working_0_1', 'working_1', 'working_1_2',
+  'working_2', 'working_2_3', 'working_3',
+]
+const readyNames = ['ready_0', 'ready_1', 'ready', 'ready_3', 'ready_4']
+const runtimeAssets = [
+  { name: 'idle', source: 'idle' },
+  ...workingNames.map(name => ({ name, source: name })),
+  { name: 'need_input', source: 'need_input' },
+  ...readyNames.map(name => ({ name, source: name })),
+  { name: 'blocked', source: 'blocked' },
+  { name: 'launcher', source: 'reference' },
+]
 const sha256 = buffer => createHash('sha256').update(buffer).digest('hex')
 const failures = []
 
@@ -18,7 +30,7 @@ for (const [name, expected] of Object.entries(config.sources)) {
 
 const manifest = JSON.parse(await readFile(resolve(outputDir, 'manifest.json'), 'utf8'))
 let totalBytes = 0
-for (const name of runtimeNames) {
+for (const { name, source } of runtimeAssets) {
   const path = resolve(outputDir, `${name}.webp`)
   const buffer = await readFile(path)
   totalBytes += buffer.byteLength
@@ -30,24 +42,62 @@ for (const name of runtimeNames) {
   const raw = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const corners = [0, raw.info.width - 1, (raw.info.height - 1) * raw.info.width, raw.info.width * raw.info.height - 1]
   if (corners.some(pixel => raw.data[pixel * 4 + 3] !== 0)) failures.push(`${name}.webp has an opaque corner`)
-  if (manifest.assets[name]?.sourceSha256 !== config.sources[name]) failures.push(`${name} manifest source hash mismatch`)
+  if (manifest.assets[name]?.sourceSha256 !== config.sources[source]) failures.push(`${name} manifest source hash mismatch`)
   if (manifest.assets[name]?.outputSha256 !== sha256(buffer)) failures.push(`${name} manifest output hash mismatch`)
 }
 
 const anchor = manifest.workingAnchor
-for (const name of runtimeNames.filter(value => value.startsWith('working_'))) {
+for (const name of workingNames) {
   const bounds = manifest.assets[name].bounds
-  if (Math.abs(bounds.centerX - anchor.centerX) > 2) failures.push(`${name} center anchor drift exceeds 2px`)
-  if (Math.abs(bounds.bottom - anchor.bottom) > 2) failures.push(`${name} bottom anchor drift exceeds 2px`)
+  if (Math.abs(bounds.centerX - anchor.centerX) > config.validation.workingMaxCenterDriftPx) {
+    failures.push(`${name} center anchor drift exceeds ${config.validation.workingMaxCenterDriftPx}px`)
+  }
+  if (Math.abs(bounds.bottom - anchor.bottom) > config.validation.workingMaxBottomDriftPx) {
+    failures.push(`${name} bottom anchor drift exceeds ${config.validation.workingMaxBottomDriftPx}px`)
+  }
+  if (Math.abs(bounds.height - anchor.height) > config.validation.workingMaxHeightDriftPx) {
+    failures.push(`${name} foreground height drift exceeds ${config.validation.workingMaxHeightDriftPx}px`)
+  }
+}
+const expectedReadyAnimation = { delayMs: 160, frames: readyNames }
+if (JSON.stringify(manifest.animations?.ready) !== JSON.stringify(expectedReadyAnimation)) {
+  failures.push('ready animation manifest does not match the runtime sequence')
+}
+const readyBounds = readyNames.map(name => manifest.assets[name].bounds)
+const readyCenter = manifest.readyAnchor?.centerX
+if (typeof readyCenter !== 'number') failures.push('ready anchor is missing from the manifest')
+for (const [index, bounds] of readyBounds.entries()) {
+  if (typeof readyCenter === 'number'
+    && Math.abs(bounds.centerX - readyCenter) > config.validation.readyMaxCenterDriftPx) {
+    failures.push(`${readyNames[index]} horizontal center drift exceeds ${config.validation.readyMaxCenterDriftPx}px`)
+  }
+}
+if (manifest.assets.ready_1.bounds.bottom
+  >= manifest.assets.ready_0.bounds.bottom - config.validation.readyMinimumTakeoffRisePx) {
+  failures.push('ready takeoff frame does not rise enough from anticipation')
+}
+if (manifest.assets.ready_3.bounds.bottom
+  <= manifest.assets.ready.bounds.bottom + config.validation.readyMinimumDescentReturnPx) {
+  failures.push('ready descent frame does not return toward the landing baseline')
+}
+if (JSON.stringify(manifest.assets.launcher?.crop) !== JSON.stringify(config.launcherCrop)) {
+  failures.push('launcher crop does not match assets.config.json')
+}
+if (manifest.assets.launcher?.cropRationale !== config.launcherCropRationale) {
+  failures.push('launcher crop rationale does not match assets.config.json')
 }
 await access(resolve(outputDir, 'contact-sheet.png'))
 await access(resolve(outputDir, 'working-preview.gif'))
-const previewBytes = (await stat(resolve(outputDir, 'working-preview.gif'))).size
-if (totalBytes > 1_050_000) failures.push(`runtime WebP total ${totalBytes} bytes exceeds 1,050,000`)
+await access(resolve(outputDir, 'ready-preview.gif'))
+const workingPreviewBytes = (await stat(resolve(outputDir, 'working-preview.gif'))).size
+const readyPreviewBytes = (await stat(resolve(outputDir, 'ready-preview.gif'))).size
+if (totalBytes > config.validation.maximumRuntimeWebpBytes) {
+  failures.push(`runtime WebP total ${totalBytes} bytes exceeds ${config.validation.maximumRuntimeWebpBytes}`)
+}
 
 if (failures.length > 0) {
   console.error(failures.map(message => `- ${message}`).join('\n'))
   process.exitCode = 1
 } else {
-  console.log(`Assets OK: ${runtimeNames.length} WebP files, ${totalBytes} bytes; preview GIF ${previewBytes} bytes`)
+  console.log(`Assets OK: ${runtimeAssets.length} WebP files, ${totalBytes} bytes; preview GIFs ${workingPreviewBytes + readyPreviewBytes} bytes`)
 }

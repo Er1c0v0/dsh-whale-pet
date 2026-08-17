@@ -1,8 +1,8 @@
 import type {
-  ClientContext, ConversationSnapshot, SessionListState,
+  ClientContext, ConversationSnapshot, RunningToolCall, SessionListState,
 } from '@deepseek-ai/dsh-client-runtime/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import type { PendingKind, PetRuntimeSnapshot } from './model.ts'
+import type { BlockedReason, PendingKind, PetRuntimeSnapshot } from './model.ts'
 
 type SessionsService = ClientContext['sessions']
 type TimerHandle = ReturnType<typeof setTimeout>
@@ -16,10 +16,33 @@ export interface PetRuntimeSourceOptions {
 
 const EMPTY_SNAPSHOT: PetRuntimeSnapshot = Object.freeze({ state: 'idle' })
 
+function extractActivityDetail(call: RunningToolCall | undefined): string | undefined {
+  if (call === undefined) return undefined
+  const view = call.callView
+  const text = view?.card === 'terminal'
+    ? view.description ?? view.title
+    : view?.title
+  if (text === undefined) return undefined
+  const normalized = text.replace(/\s+/gu, ' ').trim()
+  return normalized.length === 0 ? undefined : normalized
+}
+
+function extractBlockedReason(conversation: ConversationSnapshot): BlockedReason | undefined {
+  if (conversation.openState === 'error' || conversation.openError !== null) return 'error'
+  if (conversation.lastAgentError !== null) return 'agent-error'
+  if (conversation.promptError !== null) return 'prompt-error'
+  if (conversation.removed) return 'not-open'
+  return undefined
+}
+
 function snapshotsEqual(a: PetRuntimeSnapshot, b: PetRuntimeSnapshot): boolean {
   return a.state === b.state
     && a.pendingKind === b.pendingKind
     && a.activity === b.activity
+    && a.activityDetail === b.activityDetail
+    && a.activityKind === b.activityKind
+    && a.activityCount === b.activityCount
+    && a.blockedReason === b.blockedReason
     && a.workingSince === b.workingSince
 }
 
@@ -67,7 +90,7 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
     this.#sessionUnsubscribe?.()
     this.#sessionUnsubscribe = undefined
     this.#sessionSource = undefined
-    this.#clearReadyTimer()
+    this.#clearReady()
     this.#listeners.clear()
   }
 
@@ -82,7 +105,7 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
       this.#bindCurrent(current, true)
       return
     }
-    this.#recompute(false)
+    this.#recompute()
   }
 
   #bindCurrent(current: SessionListState['current'], force = false): void {
@@ -90,19 +113,18 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
     this.#sessionUnsubscribe?.()
     this.#sessionUnsubscribe = undefined
     this.#sessionSource = undefined
-    this.#clearReadyTimer()
-    this.#readyUntil = 0
+    this.#clearReady()
     this.#previousRunning = false
     this.#workingSince = undefined
     this.#currentId = current
     if (current !== undefined) {
       this.#sessionSource = this.#sessions.binding(current)?.session
-      this.#sessionUnsubscribe = this.#sessionSource?.subscribe(() => { this.#recompute(true) })
+      this.#sessionUnsubscribe = this.#sessionSource?.subscribe(() => { this.#recompute() })
     }
-    this.#recompute(false)
+    this.#recompute()
   }
 
-  #recompute(allowReadyEdge: boolean): void {
+  #recompute(): void {
     if (this.#disposed) return
     const list = this.#sessions.list.getSnapshot()
     const summary = this.#currentId === undefined ? undefined : list.byId[this.#currentId]
@@ -114,41 +136,53 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
       const running = conversation.running
       const pendingKind: PendingKind | undefined = summary.pendingInteraction
         ?? conversation.pending.at(0)?.kind
-      const explicitError = conversation.openState === 'error'
-        || conversation.lastAgentError !== null
-        || conversation.promptError !== null
-      const activity = conversation.runningCalls.at(-1)?.name
+      const runningCalls = conversation.runningCalls
+      const runningCall = runningCalls.at(-1)
+      const activity = runningCall?.name
+      const detail = extractActivityDetail(runningCall)
+      const activityKind = runningCall?.callView?.card
+      const activityCount = runningCalls.length
+      const activityFields = activity === undefined
+        ? {}
+        : {
+            activity,
+            activityCount,
+            ...(detail === undefined ? {} : { activityDetail: detail }),
+            ...(activityKind === undefined ? {} : { activityKind }),
+          }
+      const blockedReason = extractBlockedReason(conversation)
 
       if (running) {
         if (!this.#previousRunning) this.#workingSince = now
         this.#previousRunning = true
-        this.#readyUntil = 0
-        this.#clearReadyTimer()
+        this.#clearReady()
       }
 
-      if (conversation.openState === 'error') {
-        next = { state: 'blocked' }
+      if (conversation.removed) {
+        next = { state: 'blocked', blockedReason: 'not-open' }
         this.#previousRunning = false
         this.#workingSince = undefined
-      } else if (conversation.openState !== 'open' || conversation.removed) {
-        next = EMPTY_SNAPSHOT
-        this.#previousRunning = false
-        this.#workingSince = undefined
+        this.#clearReady()
       } else if (pendingKind !== undefined) {
-        next = { state: 'needs_input', pendingKind, ...(activity === undefined ? {} : { activity }) }
+        next = { state: 'needs_input', pendingKind, ...activityFields }
+        this.#clearReady()
       } else if (running) {
         next = {
           state: 'working',
-          ...(activity === undefined ? {} : { activity }),
+          ...activityFields,
           ...(this.#workingSince === undefined ? {} : { workingSince: this.#workingSince }),
         }
-      } else if (explicitError) {
-        next = { state: 'blocked' }
+      } else if (blockedReason !== undefined) {
+        next = { state: 'blocked', blockedReason }
         this.#previousRunning = false
         this.#workingSince = undefined
-        this.#readyUntil = 0
-        this.#clearReadyTimer()
-      } else if (allowReadyEdge && this.#previousRunning) {
+        this.#clearReady()
+      } else if (conversation.openState === 'cold' || conversation.openState === 'loading') {
+        this.#previousRunning = false
+        this.#workingSince = undefined
+        next = EMPTY_SNAPSHOT
+        this.#clearReady()
+      } else if (this.#previousRunning) {
         this.#previousRunning = false
         this.#workingSince = undefined
         this.#readyUntil = now + this.#readyDurationMs
@@ -160,12 +194,12 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
         this.#previousRunning = false
         this.#workingSince = undefined
         next = EMPTY_SNAPSHOT
+        this.#clearReady()
       }
     } else {
       this.#previousRunning = false
       this.#workingSince = undefined
-      this.#readyUntil = 0
-      this.#clearReadyTimer()
+      this.#clearReady()
     }
     this.#publish(next)
   }
@@ -176,7 +210,7 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
     this.#readyTimer = this.#setTimer(() => {
       this.#readyTimer = undefined
       this.#readyUntil = 0
-      this.#recompute(false)
+      this.#recompute()
     }, delay)
   }
 
@@ -184,6 +218,11 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
     if (this.#readyTimer === undefined) return
     this.#clearTimer(this.#readyTimer)
     this.#readyTimer = undefined
+  }
+
+  #clearReady(): void {
+    this.#readyUntil = 0
+    this.#clearReadyTimer()
   }
 
   #publish(next: PetRuntimeSnapshot): void {

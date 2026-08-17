@@ -41,11 +41,92 @@ test.describe('reduced motion', () => {
   test('freezes the working frame and renders in dark mode', async ({ page }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
     await page.goto('/?state=working')
-    const image = page.locator('.dwp-image')
+    const image = page.locator('.dwp-petArt .dwp-image')
     const first = await image.getAttribute('src')
     await page.waitForTimeout(700)
     expect(await image.getAttribute('src')).toBe(first)
     const screenshot = await page.screenshot()
     await testInfo.attach('working-dark-reduced', { body: screenshot, contentType: 'image/png' })
   })
+
+  test('keeps the idle greeting without transforming the pet', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?state=idle')
+    const pet = page.getByRole('button', { name: /current state/i })
+    await pet.hover()
+    await expect(page.getByText("I'm right here!")).toBeVisible()
+    await expect(page.locator('.dwp-petArt .dwp-image')).toHaveCSS('transform', 'none')
+  })
+
+  test('switches collapse state immediately without transitions', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?state=idle')
+    await page.getByRole('button', { name: /current state/i }).click()
+    await page.getByRole('button', { name: 'Collapse pet' }).click()
+    const shell = page.locator('.dwp-shell')
+    await expect(page.getByRole('button', { name: 'Restore pet' })).toBeVisible()
+    await expect(shell).toHaveCSS('width', '96px')
+    await expect(shell).toHaveCSS('transition-duration', '0s')
+    await expect(page.locator('.dwp-art').first()).toHaveCSS('transition-duration', '0s')
+  })
+})
+
+test('ready animation advances through all five generated frames', async ({ page }) => {
+  await page.goto('/?state=ready')
+  const image = page.locator('.dwp-petArt .dwp-image')
+  for (const index of [0, 1, 2, 3, 4]) {
+    await expect.poll(async () => Number(await image.getAttribute('data-frame-index'))).toBe(index)
+  }
+})
+
+test('idle hover responds and collapsed launcher uses the 96px chibi asset', async ({ page }, testInfo) => {
+  await page.goto('/?state=idle')
+  const pet = page.getByRole('button', { name: /current state/i })
+  await expect.poll(async () => (await pet.boundingBox())?.width).toBe(256)
+  await expect.poll(async () => (await pet.boundingBox())?.height).toBe(256)
+  await pet.hover()
+  await expect(page.getByText("I'm right here!")).toBeVisible()
+  await pet.click()
+  await page.getByRole('button', { name: 'Collapse pet' }).click()
+  const launcher = page.getByRole('button', { name: 'Restore pet' })
+  await expect(launcher).toBeVisible()
+  const shell = page.locator('.dwp-shell')
+  await expect(shell).toHaveCSS('transition-property', 'left, top, width, height')
+  await expect.poll(async () => (await launcher.boundingBox())?.width).toBe(96)
+  await expect.poll(async () => (await launcher.boundingBox())?.height).toBe(96)
+  await expect(launcher.locator('[data-asset="launcher"]')).toHaveAttribute('data-asset', 'launcher')
+  await expect(page.locator('.dwp-petArt')).toHaveCSS('opacity', '0')
+  await expect(page.locator('.dwp-launcherArt')).toHaveCSS('opacity', '1')
+  await launcher.click()
+  const restored = page.getByRole('button', { name: /current state/i })
+  await expect.poll(async () => (await restored.boundingBox())?.width).toBe(256)
+  await expect(page.locator('.dwp-petArt')).toHaveCSS('opacity', '1')
+  await expect(page.locator('.dwp-launcherArt')).toHaveCSS('opacity', '0')
+  const screenshot = await page.screenshot()
+  await testInfo.attach('collapsed-chibi', { body: screenshot, contentType: 'image/png' })
+})
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+  test(`work bubble stays inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/?state=working')
+    const bubble = page.locator('.dwp-bubble')
+    await expect(bubble).toContainText('Checking project status')
+    const box = await bubble.boundingBox()
+    const petBox = await page.getByRole('button', { name: /current state/i }).boundingBox()
+    expect(box).not.toBeNull()
+    expect(petBox).not.toBeNull()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.y).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height)
+    expect(box!.y + box!.height).toBeGreaterThan(petBox!.y + 16)
+    const screenshot = await page.screenshot()
+    await testInfo.attach(`work-bubble-${viewport.width}`, { body: screenshot, contentType: 'image/png' })
+  })
+}
+
+test('work bubble preserves Chinese call view detail', async ({ page }) => {
+  await page.goto('/?state=working&locale=zh')
+  await expect(page.locator('.dwp-bubble')).toContainText('正在检查项目状态')
 })

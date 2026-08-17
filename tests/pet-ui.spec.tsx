@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useSyncExternalStore } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WhalePetProps } from '../src/client/WhalePet.tsx'
 import { WhalePet } from '../src/client/WhalePet.tsx'
 import { en, type WhalePetKey } from '../src/client/locales.ts'
@@ -34,30 +34,63 @@ describe('WhalePet UI', () => {
     Object.defineProperty(HTMLElement.prototype, 'releasePointerCapture', { configurable: true, value: vi.fn() })
     Object.defineProperty(HTMLElement.prototype, 'hasPointerCapture', { configurable: true, value: () => true })
   })
+  afterEach(() => { vi.useRealTimers() })
 
-  it('opens the panel and exposes status, size, animation, reset and collapse controls', async () => {
+  it('opens the panel with status, reset and collapse controls only', async () => {
     const user = userEvent.setup()
-    mount({ state: 'working', activity: 'exec_command', workingSince: Date.now() - 3000 })
+    mount({
+      state: 'working',
+      activity: 'exec_command',
+      activityDetail: 'Run all project checks',
+      activityKind: 'terminal',
+      activityCount: 1,
+      workingSince: Date.now() - 3000,
+    })
     await user.click(screen.getByRole('button', { name: /current state: Working/ }))
     expect(screen.getByRole('region', { name: 'Whale Girl' })).toBeVisible()
-    expect(screen.getByText('exec_command')).toBeVisible()
-    expect(screen.getByRole('button', { name: '160' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('switch', { name: 'Enable animation' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('Run all project checks')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '160' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reset position' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Collapse pet' })).toBeVisible()
   })
 
-  it('persists size and can always restore after collapsing', async () => {
+  it('uses fixed 256px and 96px sizes and can always restore after collapsing', async () => {
     const user = userEvent.setup()
     mount()
-    await user.click(screen.getByRole('button', { name: /current state: Idle/ }))
-    await user.click(screen.getByRole('button', { name: '160' }))
+    const pet = screen.getByRole('button', { name: /current state: Idle/ })
+    expect(pet.closest('.dwp-shell')).toHaveStyle({ width: '256px', height: '256px' })
+    await user.click(pet)
     await user.click(screen.getByRole('button', { name: 'Collapse pet' }))
-    expect(screen.getByRole('button', { name: 'Restore pet' })).toBeVisible()
-    expect(localStorage.getItem(PREFERENCES_KEY)).toContain('"size":160')
+    const launcher = screen.getByRole('button', { name: 'Restore pet' })
+    expect(launcher).toBeVisible()
+    expect(launcher).toBe(pet)
+    expect(launcher.closest('.dwp-shell')).toHaveStyle({ width: '96px', height: '96px' })
+    expect(launcher.querySelector('[data-asset="launcher"]')).toHaveAttribute('src', expect.stringContaining('launcher.webp'))
+    expect(launcher.querySelectorAll('img')).toHaveLength(2)
+    expect(launcher.querySelectorAll('[data-layer]')).toHaveLength(2)
     expect(localStorage.getItem(PREFERENCES_KEY)).toContain('"collapsed":true')
+    expect(localStorage.getItem(PREFERENCES_KEY)).not.toContain('size')
+    expect(localStorage.getItem(PREFERENCES_KEY)).not.toContain('animation')
     await user.click(screen.getByRole('button', { name: 'Restore pet' }))
-    expect(screen.getByRole('button', { name: /current state: Idle/ })).toBeVisible()
+    const restored = screen.getByRole('button', { name: /current state: Idle/ })
+    expect(restored).toBe(pet)
+    expect(restored.closest('.dwp-shell')).toHaveStyle({ width: '256px', height: '256px' })
+  })
+
+  it('plays the generated ready cheer frames in order', () => {
+    vi.useFakeTimers()
+    const { container } = mount({ state: 'ready' })
+    const image = container.querySelector('.dwp-petArt .dwp-image')!
+    expect(image).toHaveAttribute('src', expect.stringContaining('ready_0.webp'))
+    act(() => { vi.advanceTimersByTime(160) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('ready_1.webp'))
+    act(() => { vi.advanceTimersByTime(160) })
+    expect(image).toHaveAttribute('src', expect.stringMatching(/ready\.webp$/u))
+    act(() => { vi.advanceTimersByTime(160) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('ready_3.webp'))
+    act(() => { vi.advanceTimersByTime(160) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('ready_4.webp'))
   })
 
   it('supports keyboard movement and Escape', async () => {
@@ -87,5 +120,70 @@ describe('WhalePet UI', () => {
     mount({ state: 'needs_input', pendingKind: 'plan-review' })
     await user.click(screen.getByRole('button', { name: /Needs your input/ }))
     expect(screen.getByText('Waiting for plan review')).toBeVisible()
+  })
+
+  it('localizes parallel activity and blocked reason fallbacks', async () => {
+    const user = userEvent.setup()
+    const { container, source } = mount({
+      state: 'working', activity: 'exec_command', activityKind: 'terminal', activityCount: 3,
+    })
+    expect(container.querySelector('.dwp-bubble')).toHaveTextContent('Running 3 tools')
+    act(() => { source.set({ state: 'blocked', blockedReason: 'prompt-error' }) })
+    expect(container.querySelector('.dwp-bubble')).toHaveTextContent('Prompt error')
+    await user.click(screen.getByRole('button', { name: /current state: Prompt error/ }))
+    expect(screen.getByRole('region', { name: 'Whale Girl' })).toHaveTextContent('Prompt error')
+  })
+
+  it('responds to an idle hover after 500ms and cleans up on leave', () => {
+    vi.useFakeTimers()
+    const { container } = mount()
+    const pet = screen.getByRole('button', { name: /current state: Idle/ })
+    fireEvent.pointerEnter(pet)
+    expect(container.querySelector('.dwp-shell')).toHaveAttribute('data-idle-interacting', 'true')
+    expect(screen.queryByText("I'm right here!")).not.toBeInTheDocument()
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.getByText("I'm right here!")).toBeVisible()
+    fireEvent.pointerLeave(pet)
+    expect(screen.queryByText("I'm right here!")).not.toBeInTheDocument()
+  })
+
+  it('keeps the idle greeting but disables movement for reduced motion', () => {
+    vi.useFakeTimers()
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    })
+    const { container } = mount()
+    fireEvent.focus(screen.getByRole('button', { name: /current state: Idle/ }))
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.getByText("I'm right here!")).toBeVisible()
+    expect(container.querySelector('.dwp-shell')).toHaveAttribute('data-idle-interacting', 'false')
+  })
+
+  it('shows each work summary for 3.5 seconds and resets when it changes', () => {
+    vi.useFakeTimers()
+    const { source } = mount({ state: 'working', activity: 'exec_command', activityDetail: 'Run all project checks' })
+    expect(screen.getByText('Run all project checks')).toBeVisible()
+    act(() => { vi.advanceTimersByTime(3000) })
+    act(() => {
+      source.set({ state: 'working', activity: 'apply_patch', activityDetail: 'Improve pet interface styles' })
+    })
+    expect(screen.getByText('Improve pet interface styles')).toBeVisible()
+    act(() => { vi.advanceTimersByTime(3499) })
+    expect(screen.getByText('Improve pet interface styles')).toBeVisible()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(screen.queryByText('Improve pet interface styles')).not.toBeInTheDocument()
+  })
+
+  it('hides the work bubble while the panel is open or the pet is dragged', () => {
+    const { container } = mount({ state: 'working', activity: 'apply_patch', activityDetail: 'Improve pet interface styles' })
+    const pet = screen.getByRole('button', { name: /current state: Working/ })
+    expect(container.querySelector('.dwp-bubble')).toBeVisible()
+    fireEvent.click(pet)
+    expect(container.querySelector('.dwp-bubble')).not.toBeInTheDocument()
+    fireEvent.click(pet)
+    fireEvent.pointerDown(pet, { pointerId: 1, button: 0, clientX: 900, clientY: 700 })
+    expect(container.querySelector('.dwp-bubble')).not.toBeInTheDocument()
+    fireEvent.pointerUp(pet, { pointerId: 1, clientX: 900, clientY: 700 })
   })
 })

@@ -11,7 +11,6 @@ const forbidden = paths.filter(path =>
   path.startsWith('character/')
   || path.startsWith('tests/')
   || path.startsWith('scripts/')
-  || path === 'PRD.md'
   || path.endsWith('.DS_Store')
   || path.includes('.env'),
 )

@@ -16,6 +16,7 @@ export class TestStore<T> {
     this.#value = value
     for (const listener of this.#listeners) listener()
   }
+  setSilently(value: T): void { this.#value = value }
   get listenerCount(): number { return this.#listeners.size }
 }
 

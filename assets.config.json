@@ -1,7 +1,8 @@
 {
   "version": 1,
   "canvasSize": 512,
-  "webpQuality": 88,
+  "webpQuality": 84,
+  "alphaThreshold": 24,
   "background": {
     "minimumBrightness": 190,
     "maximumChroma": 54,
@@ -13,20 +14,55 @@
     "mode": "alpha-bbox-bottom-center",
     "manualOffsets": {
       "working_0": { "x": 0, "y": 0 },
+      "working_0_1": { "x": 0, "y": 0 },
       "working_1": { "x": 0, "y": 0 },
+      "working_1_2": { "x": 0, "y": 0 },
       "working_2": { "x": 0, "y": 0 },
+      "working_2_3": { "x": 0, "y": 0 },
       "working_3": { "x": 0, "y": 0 }
     }
   },
+  "readyAlignment": {
+    "mode": "alpha-bbox-horizontal-center",
+    "manualXOffsets": {
+      "ready_0": 0,
+      "ready_1": 0,
+      "ready": 0,
+      "ready_3": 0,
+      "ready_4": 0
+    }
+  },
+  "validation": {
+    "workingMaxCenterDriftPx": 2,
+    "workingMaxBottomDriftPx": 2,
+    "workingMaxHeightDriftPx": 2,
+    "readyMaxCenterDriftPx": 2,
+    "readyMinimumTakeoffRisePx": 20,
+    "readyMinimumDescentReturnPx": 20,
+    "maximumRuntimeWebpBytes": 700000
+  },
+  "bundleBudget": {
+    "maximumBytes": 1048576,
+    "maximumGzipBytes": 700000
+  },
+  "launcherCrop": { "left": 1188, "top": 780, "width": 206, "height": 264 },
+  "launcherCropRationale": "Isolates the single bottom-right chibi figure in reference.png before connected-background removal and largest-component filtering.",
   "sources": {
     "blocked": "6231dd50e02cef64fd9791d62ee81d4a12a96ac048ea44e9909f430b41579b91",
     "idle": "d78d981fa1feef3ad6159ad6b86f651e81c6931d118b305730d7145e18bc5ef1",
     "need_input": "2b229eed1924da35fa323027faebe045f4531814649d47fa2400a334d526b570",
     "ready": "44d440cc5f7834282a804fb28fc07909c068154103536d5923c0ae3ca714b3fb",
+    "ready_0": "9acb8a34b39abdb5e982ce683d58b36ea194f2b9544a4e43094830af94d1ba3e",
+    "ready_1": "5782b607df4c8a89b08a35db105ca4dbfeb6ce47b1a25e435a0795434be17241",
+    "ready_3": "e3ad81fcc6e1a99c3be0ee7c32ba7543ecab6ad35add8922327c23e9b52fdecb",
+    "ready_4": "fbfb3f95d193f9b3a206b9efeab0735c62fce8e23634d2dc31b2b746ed2c5be8",
     "reference": "8354beda160a90797968aa6a99c71e0f09f8e8e0ba7fab3b51a23764ae28067c",
     "working_0": "71090a5874f4695ffa57f1351e633ebdc687f2407aa76c5f553cc08960264986",
+    "working_0_1": "5b03c38575c68cd952c600ae011107905b33fee4b64b67649ed8b20204274e1c",
     "working_1": "04530fc242c37a83254548d274c4a15f36256e503fbdca159bd6e153c2542ea2",
+    "working_1_2": "03f9d15764d90b1f84cfd3d138e51de54e400fc7f905507268c3c36d1106ec8d",
     "working_2": "43909500feda2c93c1a1370784d106646d55fa86220ffb79840625c8b41e8846",
+    "working_2_3": "6020df958aadc3ea0609b9d8565a1a97948950822bc00af1ad069f38f3afec33",
     "working_3": "b3d7c5044a8974bfd2b0079c8a8552501bee57174e8b9ee4b8a990042daba1e7"
   }
 }
