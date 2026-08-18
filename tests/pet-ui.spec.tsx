@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WhalePetProps } from '../src/client/WhalePet.tsx'
 import { WhalePet } from '../src/client/WhalePet.tsx'
+import { chooseBubblePlacement } from '../src/client/PetBubble.tsx'
 import { en, type WhalePetKey } from '../src/client/locales.ts'
 import type { PetRuntimeSnapshot } from '../src/client/model.ts'
 import { PREFERENCES_KEY } from '../src/client/preferences.ts'
@@ -138,13 +139,44 @@ describe('WhalePet UI', () => {
     vi.useFakeTimers()
     const { container } = mount()
     const pet = screen.getByRole('button', { name: /current state: Idle/ })
+    const image = container.querySelector('.dwp-petArt .dwp-image')!
     fireEvent.pointerEnter(pet)
     expect(container.querySelector('.dwp-shell')).toHaveAttribute('data-idle-interacting', 'true')
+    expect(image).toHaveAttribute('data-wave-frame-index', '0')
     expect(screen.queryByText("I'm right here!")).not.toBeInTheDocument()
-    act(() => { vi.advanceTimersByTime(500) })
+    act(() => { vi.advanceTimersByTime(80) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_wave_1.webp'))
+    act(() => { vi.advanceTimersByTime(130) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_wave_2.webp'))
+    act(() => { vi.advanceTimersByTime(180) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_wave_1.webp'))
+    act(() => { vi.advanceTimersByTime(120) })
+    expect(image).toHaveAttribute('src', expect.stringContaining('idle_pillow_awake.webp'))
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(image).not.toHaveAttribute('data-wave-frame-index')
     expect(screen.getByText("I'm right here!")).toBeVisible()
     fireEvent.pointerLeave(pet)
     expect(screen.queryByText("I'm right here!")).not.toBeInTheDocument()
+  })
+
+  it('places bubbles outside the pet and falls back at viewport edges', () => {
+    const bubble = { width: 210, height: 40 }
+    const leftPet = { x: 16, y: 496, size: 256, viewportWidth: 1024, viewportHeight: 768 }
+    const leftLayout = chooseBubblePlacement(leftPet, bubble)
+    expect(leftLayout.placement).toBe('above-right')
+    expect(leftLayout.y + bubble.height).toBeLessThan(leftPet.y)
+
+    const bottomRightPet = { x: 752, y: 496, size: 256, viewportWidth: 1024, viewportHeight: 768 }
+    const bottomRightLayout = chooseBubblePlacement(bottomRightPet, bubble)
+    expect(bottomRightLayout.placement).toBe('above-left')
+    expect(bottomRightLayout.x).toBeGreaterThanOrEqual(14)
+    expect(bottomRightLayout.x + bubble.width).toBeLessThanOrEqual(1010)
+    expect(bottomRightLayout.y + bubble.height).toBeLessThan(bottomRightPet.y)
+
+    const topRightPet = { ...bottomRightPet, y: 16 }
+    const topRightLayout = chooseBubblePlacement(topRightPet, bubble)
+    expect(topRightLayout.placement).toBe('below-left')
+    expect(topRightLayout.y).toBeGreaterThan(topRightPet.y + topRightPet.size)
   })
 
   it('falls asleep after 40 seconds and wakes with a startled greeting on hover', () => {

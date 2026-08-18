@@ -4,7 +4,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import {
   IDLE_AWAKE_FRAME_DURATIONS_MS, IDLE_AWAKE_FRAMES, IDLE_PILLOW_AWAKE_IMAGE,
   IDLE_PILLOW_DROWSY_IMAGE, IDLE_PILLOW_SLEEP_IMAGE, IDLE_PILLOW_STARTLE_IMAGE,
-  imageForState, LAUNCHER_IMAGE, READY_FRAME_DELAY_MS, READY_FRAMES,
+  IDLE_WAVE_FRAME_DURATIONS_MS, IDLE_WAVE_FRAMES, imageForState, LAUNCHER_IMAGE,
+  READY_FRAME_DELAY_MS, READY_FRAMES,
   WORKING_FRAME_DELAY_MS, WORKING_FRAMES,
 } from './assets.ts'
 import { summarizeActivity } from './activity-summary.ts'
@@ -69,6 +70,31 @@ function useTimedLoopFrame(active: boolean, durationsMs: readonly number[]): num
   return frame
 }
 
+function useOneShotFrame(active: boolean, durationsMs: readonly number[]): { frame: number; playing: boolean } {
+  const [frame, setFrame] = useState(0)
+  const [playing, setPlaying] = useState(false)
+
+  useEffect(() => {
+    setFrame(0)
+    setPlaying(active)
+  }, [active])
+
+  useEffect(() => {
+    if (!playing) return
+    const timer = globalThis.setTimeout(() => {
+      if (frame + 1 >= durationsMs.length) {
+        setFrame(0)
+        setPlaying(false)
+        return
+      }
+      setFrame(value => value + 1)
+    }, durationsMs[frame] ?? durationsMs[0])
+    return () => { globalThis.clearTimeout(timer) }
+  }, [durationsMs, frame, playing])
+
+  return { frame, playing }
+}
+
 function stateKey(state: PetRuntimeSnapshot['state']): WhalePetKey {
   return `state.${state}` as WhalePetKey
 }
@@ -129,6 +155,10 @@ export function WhalePet({ usePet, t }: WhalePetProps): ReactElement {
     idleActive && idle.phase === 'awake' && animationActive,
     IDLE_AWAKE_FRAME_DURATIONS_MS,
   )
+  const idleWave = useOneShotFrame(
+    idleEngaged && idle.phase === 'awake' && animationActive,
+    IDLE_WAVE_FRAME_DURATIONS_MS,
+  )
   const activitySummary = summarizeActivity(snapshot, t)
   const blockedText = snapshot.blockedReason === undefined
     ? undefined
@@ -137,9 +167,6 @@ export function WhalePet({ usePet, t }: WhalePetProps): ReactElement {
     ?? (snapshot.state === 'working'
       ? t('working.thinking')
       : blockedText ?? snapshot.activity ?? t('activity.none'))
-  const bubbleHorizontal = drag.point.x + drag.size / 2 > drag.bounds.width / 2 ? 'right' : 'left'
-  const bubbleVertical = drag.point.y + drag.size / 2 > drag.bounds.height / 2 ? 'above' : 'below'
-
   useEffect(() => {
     if (!panelOpen || snapshot.workingSince === undefined) {
       setElapsed(0)
@@ -172,9 +199,11 @@ export function WhalePet({ usePet, t }: WhalePetProps): ReactElement {
       ? IDLE_PILLOW_SLEEP_IMAGE
       : idle.phase === 'waking'
         ? IDLE_PILLOW_STARTLE_IMAGE
-        : animationActive
-          ? IDLE_AWAKE_FRAMES[idleAwakeFrame]
-          : IDLE_PILLOW_AWAKE_IMAGE
+        : idleWave.playing
+          ? IDLE_WAVE_FRAMES[idleWave.frame]
+          : animationActive
+            ? IDLE_AWAKE_FRAMES[idleAwakeFrame]
+            : IDLE_PILLOW_AWAKE_IMAGE
   const image = snapshot.state === 'working'
     ? WORKING_FRAMES[workingFrame]
     : snapshot.state === 'idle'
@@ -232,6 +261,7 @@ export function WhalePet({ usePet, t }: WhalePetProps): ReactElement {
         data-collapsed={collapsed}
         data-dragging={drag.isDragging}
         data-idle-interacting={idleEngaged && animationActive}
+        data-idle-waving={idleWave.playing}
         data-idle-phase={idleActive ? idle.phase : undefined}
       >
         <button
@@ -274,6 +304,7 @@ export function WhalePet({ usePet, t }: WhalePetProps): ReactElement {
                 alt=""
                 draggable={false}
                 data-frame-index={readyFrameIndex}
+                data-wave-frame-index={idleWave.playing ? idleWave.frame : undefined}
               />
             </span>
           </span>
@@ -289,8 +320,13 @@ export function WhalePet({ usePet, t }: WhalePetProps): ReactElement {
         {!collapsed && bubbleText !== undefined && (
           <PetBubble
             text={bubbleText}
-            horizontal={bubbleHorizontal}
-            vertical={bubbleVertical}
+            anchor={{
+              x: drag.point.x,
+              y: drag.point.y,
+              size: drag.size,
+              viewportWidth: drag.bounds.width,
+              viewportHeight: drag.bounds.height,
+            }}
             tone={bubbleTone}
           />
         )}

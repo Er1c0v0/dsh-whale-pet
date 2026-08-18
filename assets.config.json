@@ -1,8 +1,9 @@
 {
   "version": 1,
   "canvasSize": 512,
-  "webpQuality": 84,
+  "webpQuality": 79,
   "idlePillowWebpQuality": 82,
+  "waveWebpQuality": 60,
   "alphaThreshold": 24,
   "background": {
     "minimumBrightness": 190,
@@ -23,6 +24,18 @@
       "working_3": { "x": 0, "y": 0 }
     }
   },
+  "waveCrops": {
+    "idle_pillow_wave_1": { "left": 0, "top": 0, "width": 887, "height": 887 },
+    "idle_pillow_wave_2": { "left": 887, "top": 0, "width": 887, "height": 887 }
+  },
+  "waveCropRationale": "Splits the generated two-pose strip into equal square hover-wave frames before background removal and shared idle-pose alignment.",
+  "waveAlignment": {
+    "mode": "idle-alpha-bbox-bottom-center-height",
+    "manualOffsets": {
+      "idle_pillow_wave_1": { "x": 0, "y": 0 },
+      "idle_pillow_wave_2": { "x": 0, "y": 0 }
+    }
+  },
   "readyAlignment": {
     "mode": "alpha-bbox-horizontal-center",
     "manualXOffsets": {
@@ -37,6 +50,9 @@
     "workingMaxCenterDriftPx": 2,
     "workingMaxBottomDriftPx": 2,
     "workingMaxHeightDriftPx": 2,
+    "waveMaxCenterDriftPx": 2,
+    "waveMaxBottomDriftPx": 2,
+    "waveMaxHeightDriftPx": 2,
     "readyMaxCenterDriftPx": 2,
     "readyMinimumTakeoffRisePx": 20,
     "readyMinimumDescentReturnPx": 20,
@@ -56,6 +72,7 @@
     "idle_pillow_drowsy": "2cb995ceb39b6fad5076a4473b241072f31080e3274583c2c88e52bc3f19d8ea",
     "idle_pillow_sleep": "d126e63c62ccd0df9a6f6521564a549d2f28b92518e24a0ef8b81741fe9ac979",
     "idle_pillow_startle": "d552630cdc7d272ac3b9e2bfaf73167daca1fce9b78d099e494997c9df769dfc",
+    "idle_pillow_wave": "d91b99a990617e77f5c2a121cbd07610a0dbdd36918923bb4be2006a165a8164",
     "need_input": "2b229eed1924da35fa323027faebe045f4531814649d47fa2400a334d526b570",
     "ready": "44d440cc5f7834282a804fb28fc07909c068154103536d5923c0ae3ca714b3fb",
     "ready_0": "9acb8a34b39abdb5e982ce683d58b36ea194f2b9544a4e43094830af94d1ba3e",

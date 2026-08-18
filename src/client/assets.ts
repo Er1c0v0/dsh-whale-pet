@@ -4,6 +4,8 @@ import idlePillowBlink from '../../character/generated/idle_pillow_blink.webp'
 import idlePillowDrowsy from '../../character/generated/idle_pillow_drowsy.webp'
 import idlePillowSleep from '../../character/generated/idle_pillow_sleep.webp'
 import idlePillowStartle from '../../character/generated/idle_pillow_startle.webp'
+import idlePillowWave1 from '../../character/generated/idle_pillow_wave_1.webp'
+import idlePillowWave2 from '../../character/generated/idle_pillow_wave_2.webp'
 import launcher from '../../character/generated/launcher.webp'
 import needInput from '../../character/generated/need_input.webp'
 import ready0 from '../../character/generated/ready_0.webp'
@@ -28,6 +30,8 @@ const idleImages = {
   idle_pillow_drowsy: idlePillowDrowsy,
   idle_pillow_sleep: idlePillowSleep,
   idle_pillow_startle: idlePillowStartle,
+  idle_pillow_wave_1: idlePillowWave1,
+  idle_pillow_wave_2: idlePillowWave2,
 } as const
 
 type IdleImageName = keyof typeof idleImages
@@ -44,6 +48,8 @@ export const IDLE_PILLOW_SLEEP_IMAGE = imageForIdleName(idleAnimation.phases.sle
 export const IDLE_PILLOW_STARTLE_IMAGE = imageForIdleName(idleAnimation.phases.waking)
 export const IDLE_AWAKE_FRAMES = idleAnimation.awake.frames.map(imageForIdleName)
 export const IDLE_AWAKE_FRAME_DURATIONS_MS = idleAnimation.awake.durationsMs
+export const IDLE_WAVE_FRAMES = idleAnimation.wave.frames.map(imageForIdleName)
+export const IDLE_WAVE_FRAME_DURATIONS_MS = idleAnimation.wave.durationsMs
 export const IDLE_TIMING = idleAnimation.timing
 export const WORKING_FRAME_DELAY_MS = 220
 export const WORKING_FRAMES = [

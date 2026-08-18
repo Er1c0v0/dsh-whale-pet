@@ -72,10 +72,12 @@ test.describe('reduced motion', () => {
 })
 
 test('ready animation advances through all five generated frames', async ({ page }) => {
+  await page.clock.install()
   await page.goto('/?state=ready')
   const image = page.locator('.dwp-petArt .dwp-image')
   for (const index of [0, 1, 2, 3, 4]) {
-    await expect.poll(async () => Number(await image.getAttribute('data-frame-index'))).toBe(index)
+    await expect(image).toHaveAttribute('data-frame-index', String(index))
+    if (index < 4) await page.clock.runFor(160)
   }
 })
 
@@ -105,6 +107,27 @@ test('idle hover responds and collapsed launcher uses the 96px chibi asset', asy
   await expect(page.locator('.dwp-launcherArt')).toHaveCSS('opacity', '0')
   const screenshot = await page.screenshot()
   await testInfo.attach('collapsed-chibi', { body: screenshot, contentType: 'image/png' })
+})
+
+test('idle hover plays the three-pose wave once', async ({ page }, testInfo) => {
+  await page.clock.install()
+  await page.goto('/?state=idle')
+  const pet = page.getByRole('button', { name: /current state/i })
+  const image = page.locator('.dwp-petArt .dwp-image')
+  const awakeSource = await image.getAttribute('src')
+  await pet.hover()
+  await expect(image).toHaveAttribute('data-wave-frame-index', '0')
+  await page.clock.runFor(80)
+  await expect(image).toHaveAttribute('data-wave-frame-index', '1')
+  await page.clock.runFor(130)
+  await expect(image).toHaveAttribute('data-wave-frame-index', '2')
+  const highPoint = await page.screenshot()
+  await testInfo.attach('idle-hover-wave-high-point', { body: highPoint, contentType: 'image/png' })
+  await page.clock.runFor(180)
+  await page.clock.runFor(120)
+  await page.clock.runFor(100)
+  await expect(image).not.toHaveAttribute('data-wave-frame-index')
+  expect(await image.getAttribute('src')).toBe(awakeSource)
 })
 
 test('idle pet sleeps after 40 seconds and startles awake on hover', async ({ page }, testInfo) => {
@@ -146,12 +169,32 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     expect(box!.y).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height)
-    expect(box!.y + box!.height).toBeGreaterThan(petBox!.y + 16)
-    expect(box!.x + box!.width).toBeGreaterThan(petBox!.x + petBox!.width / 2)
+    await expect(bubble).toHaveAttribute('data-placement', 'above-left')
+    expect(box!.y + box!.height).toBeLessThan(petBox!.y)
     const screenshot = await page.screenshot()
     await testInfo.attach(`work-bubble-${viewport.width}`, { body: screenshot, contentType: 'image/png' })
   })
 }
+
+test('work bubble moves below-right when the pet is at the top-left', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('dsh-whale-pet/preferences/v1', JSON.stringify({
+      version: 1,
+      position: { xRatio: 0, yRatio: 0 },
+      collapsed: false,
+    }))
+  })
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('/?state=working')
+  const bubble = page.locator('.dwp-bubble')
+  const pet = page.getByRole('button', { name: /current state/i })
+  await expect(bubble).toHaveAttribute('data-placement', 'below-right')
+  const box = await bubble.boundingBox()
+  const petBox = await pet.boundingBox()
+  expect(box).not.toBeNull()
+  expect(petBox).not.toBeNull()
+  expect(box!.y).toBeGreaterThan(petBox!.y + petBox!.height)
+})
 
 test('work bubble preserves Chinese call view detail', async ({ page }) => {
   await page.goto('/?state=working&locale=zh')

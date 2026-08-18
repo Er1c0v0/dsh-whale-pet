@@ -21,6 +21,20 @@
     ],
     "durationsMs": [2700, 140, 1800, 120]
   },
+  "wave": {
+    "assets": [
+      "idle_pillow_wave_1",
+      "idle_pillow_wave_2"
+    ],
+    "frames": [
+      "idle_pillow_awake",
+      "idle_pillow_wave_1",
+      "idle_pillow_wave_2",
+      "idle_pillow_wave_1",
+      "idle_pillow_awake"
+    ],
+    "durationsMs": [80, 130, 180, 120, 100]
+  },
   "preview": {
     "frames": [
       "idle_pillow_awake",

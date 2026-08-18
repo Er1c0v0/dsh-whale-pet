@@ -13,8 +13,10 @@ const workingNames = [
 ]
 const readyNames = ['ready_0', 'ready_1', 'ready', 'ready_3', 'ready_4']
 const idlePillowNames = idleAnimation.assets
+const idleWaveNames = idleAnimation.wave.assets
 const runtimeAssets = [
   ...idlePillowNames.map(name => ({ name, source: name })),
+  ...idleWaveNames.map(name => ({ name, source: 'idle_pillow_wave' })),
   ...workingNames.map(name => ({ name, source: name })),
   { name: 'need_input', source: 'need_input' },
   ...readyNames.map(name => ({ name, source: name })),
@@ -61,6 +63,25 @@ for (const name of workingNames) {
     failures.push(`${name} foreground height drift exceeds ${config.validation.workingMaxHeightDriftPx}px`)
   }
 }
+const waveAnchor = manifest.waveAnchor
+for (const name of idleWaveNames) {
+  const bounds = manifest.assets[name].bounds
+  if (Math.abs(bounds.centerX - waveAnchor.centerX) > config.validation.waveMaxCenterDriftPx) {
+    failures.push(`${name} center anchor drift exceeds ${config.validation.waveMaxCenterDriftPx}px`)
+  }
+  if (Math.abs(bounds.bottom - waveAnchor.bottom) > config.validation.waveMaxBottomDriftPx) {
+    failures.push(`${name} bottom anchor drift exceeds ${config.validation.waveMaxBottomDriftPx}px`)
+  }
+  if (Math.abs(bounds.height - waveAnchor.height) > config.validation.waveMaxHeightDriftPx) {
+    failures.push(`${name} foreground height drift exceeds ${config.validation.waveMaxHeightDriftPx}px`)
+  }
+  if (JSON.stringify(manifest.assets[name]?.crop) !== JSON.stringify(config.waveCrops[name])) {
+    failures.push(`${name} crop does not match assets.config.json`)
+  }
+  if (manifest.assets[name]?.cropRationale !== config.waveCropRationale) {
+    failures.push(`${name} crop rationale does not match assets.config.json`)
+  }
+}
 const expectedReadyAnimation = { delayMs: 160, frames: readyNames }
 if (JSON.stringify(manifest.animations?.ready) !== JSON.stringify(expectedReadyAnimation)) {
   failures.push('ready animation manifest does not match the runtime sequence')
@@ -68,11 +89,14 @@ if (JSON.stringify(manifest.animations?.ready) !== JSON.stringify(expectedReadyA
 if (JSON.stringify(manifest.animations?.idle) !== JSON.stringify(idleAnimation.awake)) {
   failures.push('idle animation manifest does not match the runtime sequence')
 }
-const idleSequences = [idleAnimation.awake, idleAnimation.preview]
+if (JSON.stringify(manifest.animations?.wave) !== JSON.stringify(idleAnimation.wave)) {
+  failures.push('wave animation manifest does not match the runtime sequence')
+}
+const idleSequences = [idleAnimation.awake, idleAnimation.wave, idleAnimation.preview]
 if (idleSequences.some(sequence => sequence.frames.length !== sequence.durationsMs.length)) {
   failures.push('idle animation frames and durations must have matching lengths')
 }
-const configuredIdleNames = new Set(idlePillowNames)
+const configuredIdleNames = new Set([...idlePillowNames, ...idleWaveNames])
 const referencedIdleNames = [
   ...Object.values(idleAnimation.phases),
   ...idleSequences.flatMap(sequence => sequence.frames),
@@ -107,9 +131,11 @@ await access(resolve(outputDir, 'contact-sheet.png'))
 await access(resolve(outputDir, 'working-preview.gif'))
 await access(resolve(outputDir, 'ready-preview.gif'))
 await access(resolve(outputDir, 'idle-preview.gif'))
+await access(resolve(outputDir, 'hover-preview.gif'))
 const workingPreviewBytes = (await stat(resolve(outputDir, 'working-preview.gif'))).size
 const readyPreviewBytes = (await stat(resolve(outputDir, 'ready-preview.gif'))).size
 const idlePreviewBytes = (await stat(resolve(outputDir, 'idle-preview.gif'))).size
+const hoverPreviewBytes = (await stat(resolve(outputDir, 'hover-preview.gif'))).size
 if (totalBytes > config.validation.maximumRuntimeWebpBytes) {
   failures.push(`runtime WebP total ${totalBytes} bytes exceeds ${config.validation.maximumRuntimeWebpBytes}`)
 }
@@ -118,5 +144,5 @@ if (failures.length > 0) {
   console.error(failures.map(message => `- ${message}`).join('\n'))
   process.exitCode = 1
 } else {
-  console.log(`Assets OK: ${runtimeAssets.length} WebP files, ${totalBytes} bytes; preview GIFs ${workingPreviewBytes + readyPreviewBytes + idlePreviewBytes} bytes`)
+  console.log(`Assets OK: ${runtimeAssets.length} WebP files, ${totalBytes} bytes; preview GIFs ${workingPreviewBytes + readyPreviewBytes + idlePreviewBytes + hoverPreviewBytes} bytes`)
 }

@@ -50,4 +50,4 @@ Keep `README.md` and `README.zh-CN.md` concise and equivalent. Durable behavior 
 
 Do not add DOM-selector fallbacks, patch Harness source, or register into the root slot. Preserve the profile-bundle and `shell.overlay` contracts. Never overwrite an existing source PNG; add a new attributed asset with its SHA-256 and compatible redistribution rights.
 
-Keep idle animation selectors inactive while `data-collapsed="true"`. Runtime WebPs have a 700,000-byte hard limit and currently total 674,580 bytes, so run `pnpm assets:check` and review headroom whenever artwork changes.
+Keep idle animation selectors inactive while `data-collapsed="true"`. Runtime WebPs have a 700,000-byte hard limit and currently total 679,044 bytes, so run `pnpm assets:check` and review headroom whenever artwork changes.

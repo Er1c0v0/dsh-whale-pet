@@ -18,8 +18,15 @@ const workingNames = [
 ]
 const readyNames = ['ready_0', 'ready_1', 'ready', 'ready_3', 'ready_4']
 const idlePillowNames = idleAnimation.assets
+const idleWaveNames = idleAnimation.wave.assets
 const runtimeAssets = [
   ...idlePillowNames.map(name => ({ name, source: name })),
+  ...idleWaveNames.map(name => ({
+    name,
+    source: 'idle_pillow_wave',
+    crop: config.waveCrops[name],
+    cropRationale: config.waveCropRationale,
+  })),
   ...workingNames.map(name => ({ name, source: name })),
   { name: 'need_input', source: 'need_input' },
   ...readyNames.map(name => ({ name, source: name })),
@@ -304,6 +311,36 @@ for (const name of workingNames) {
   item.bounds = alphaBounds(raw.data, raw.info.width, raw.info.height, config.alphaThreshold)
 }
 
+const idleWaveReference = processed.get(idleAnimation.phases.awake)
+for (const name of idleWaveNames) {
+  const item = processed.get(name)
+  const manual = config.waveAlignment.manualOffsets[name]
+  const crop = await sharp(item.png).extract({
+    left: item.bounds.left,
+    top: item.bounds.top,
+    width: item.bounds.width,
+    height: item.bounds.height,
+  }).resize({ height: idleWaveReference.bounds.height }).png().toBuffer()
+  const resized = await sharp(crop).metadata()
+  const left = Math.round(idleWaveReference.bounds.centerX - resized.width / 2) + manual.x
+  const top = idleWaveReference.bounds.bottom - resized.height + 1 + manual.y
+  if (left < 0 || top < 0 || left + resized.width > config.canvasSize || top + resized.height > config.canvasSize) {
+    throw new Error(`${name} cannot fit normalized idle-wave canvas`)
+  }
+  item.offset = { x: left - item.bounds.left, y: top - item.bounds.top }
+  item.scale = idleWaveReference.bounds.height / item.bounds.height
+  item.png = await sharp({
+    create: {
+      width: config.canvasSize,
+      height: config.canvasSize,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  }).composite([{ input: crop, left, top }]).png().toBuffer()
+  const raw = await sharp(item.png).raw().toBuffer({ resolveWithObject: true })
+  item.bounds = alphaBounds(raw.data, raw.info.width, raw.info.height, config.alphaThreshold)
+}
+
 const readyTargetCenter = median(readyNames.map(name => processed.get(name).bounds.centerX))
 for (const name of readyNames) {
   const item = processed.get(name)
@@ -337,9 +374,15 @@ const manifest = {
   generatedAt: new Date().toISOString(),
   canvasSize: config.canvasSize,
   workingAnchor: { centerX: targetCenter, bottom: targetBottom, height: targetHeight },
+  waveAnchor: {
+    centerX: idleWaveReference.bounds.centerX,
+    bottom: idleWaveReference.bounds.bottom,
+    height: idleWaveReference.bounds.height,
+  },
   readyAnchor: { centerX: readyTargetCenter },
   animations: {
     idle: idleAnimation.awake,
+    wave: idleAnimation.wave,
     working: { delayMs: 220, frames: workingSequence },
     ready: { delayMs: 160, frames: readySequence },
   },
@@ -348,7 +391,11 @@ const manifest = {
 for (const name of runtimeNames) {
   const item = processed.get(name)
   const webp = await sharp(item.png).webp({
-    quality: idlePillowNames.includes(name) ? config.idlePillowWebpQuality : config.webpQuality,
+    quality: idleWaveNames.includes(name)
+      ? config.waveWebpQuality
+      : idlePillowNames.includes(name)
+        ? config.idlePillowWebpQuality
+        : config.webpQuality,
     alphaQuality: 100,
     smartSubsample: true,
   }).toBuffer()
@@ -413,5 +460,6 @@ async function writePreview(name, sequence, delay) {
 await writePreview('working-preview.gif', workingSequence, 220)
 await writePreview('ready-preview.gif', readySequence, 160)
 await writePreview('idle-preview.gif', idleAnimation.preview.frames, idleAnimation.preview.durationsMs)
+await writePreview('hover-preview.gif', idleAnimation.wave.frames, idleAnimation.wave.durationsMs)
 
 console.log(`Generated ${runtimeNames.length} runtime assets in ${outputDir}`)
