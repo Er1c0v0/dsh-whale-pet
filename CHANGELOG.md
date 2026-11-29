@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented here.
 
+## Unreleased
+
+- Port the pet to DeepSeek Harness 0.2.2-rc.5. Activity bubbles now use the active tool name and parallel tool count from the Chat view. For Harness 0.1.0-rc.6, use plugin 0.1.0.
+
 ## 0.1.0 - 2026-08-17
 
 - Add idle interaction feedback and activity bubbles that prioritize provider-neutral call-view text, with localized parallel-count, tool-category, and blocked-reason fallbacks.

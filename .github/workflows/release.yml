@@ -30,7 +30,7 @@ jobs:
       - run: pnpm check
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:visual
-      - run: npm install --global @deepseek-ai/dsh@0.1.0-rc.6
+      - run: npm install --global @deepseek-ai/dsh@0.2.2-rc.5
       - run: npm pack
       - run: node scripts/smoke-harness.mjs --package ./dsh-whale-pet-*.tgz
       - run: shasum -a 256 dsh-whale-pet-*.tgz > SHA256SUMS

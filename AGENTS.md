@@ -11,7 +11,7 @@
 
 ## Build, Test, and Development Commands
 
-Use Node 22.19+ (or 24+) and pnpm 11.19.0.
+Use Node 24.9+ and pnpm 11.19.0.
 
 ```bash
 pnpm install --frozen-lockfile  # install the locked dependency graph
