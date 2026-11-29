@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import process from 'node:process'
+import { chromium, request } from 'playwright'
+import { JSDOM } from 'jsdom'
 
 const args = process.argv.slice(2)
 const packageIndex = args.indexOf('--package')
@@ -14,7 +16,7 @@ const skipBrowser = args.includes('--skip-browser')
 await access(packagePath)
 
 const dshHome = await mkdtemp(resolve(tmpdir(), 'dsh-whale-pet-smoke-'))
-const env = { ...process.env, DSH_HOME: dshHome, NO_COLOR: '1', FORCE_COLOR: '0' }
+const env = { ...process.env, DSH_HOME: dshHome, DSH_AGENTS_HOME: resolve(dshHome, 'agents'), NO_COLOR: '1', FORCE_COLOR: '0' }
 const dsh = process.env.DSH_BIN ?? 'dsh'
 
 function runDsh(commandArgs) {
@@ -36,50 +38,42 @@ async function stop(child) {
 }
 
 async function startWeb() {
-  const child = spawn(dsh, ['--profile', 'web', '--host', '127.0.0.1', '--port', '0'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(dsh, ['--profile', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
+  const diagnostics = () => output.replace(/token=[\w-]+/g, 'token=<redacted>')
   const append = chunk => { output += chunk.toString() }
   child.stdout.on('data', append)
   child.stderr.on('data', append)
   const url = await new Promise((resolveUrl, reject) => {
     const timeout = setTimeout(() => {
-      reject(new Error(`timed out waiting for Harness Web URL\n${output}`))
+      reject(new Error(`timed out waiting for Harness Web URL\n${diagnostics()}`))
     }, 30_000)
     const check = () => {
-      const match = output.match(/https?:\/\/127\.0\.0\.1:(\d+)/)
+      const match = output.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]+)\s/)
       if (match === null) return
       clearTimeout(timeout)
-      resolveUrl(match[0])
+      resolveUrl(match[1])
     }
     child.stdout.on('data', check)
     child.stderr.on('data', check)
     child.once('exit', code => {
       clearTimeout(timeout)
-      reject(new Error(`Harness Web exited before announcing a URL (${code})\n${output}`))
+      reject(new Error(`Harness Web exited before announcing a URL (${code})\n${diagnostics()}`))
     })
+  }).catch(async error => {
+    await stop(child)
+    throw error
   })
-  return { child, url, output: () => output }
+  return { child, url, output: diagnostics }
 }
 
-async function requireHtml(url) {
-  const response = await fetch(url)
-  const body = await response.text()
-  if (!response.ok || !/<html/i.test(body)) throw new Error(`Harness root smoke failed: ${response.status}`)
-}
-
-async function dismissFirstRunNotice(page) {
-  const noticeDialog = page.getByRole('dialog', { name: /Internal Testing Notice|内部测试/ })
-  const providerDialog = page.getByRole('dialog', { name: /Add an API key|API.?key|密钥/ })
-  try {
-    await noticeDialog.waitFor({ state: 'visible', timeout: 15_000 })
-    await noticeDialog.getByRole('button', { name: /Continue|继续/ }).click()
-    await providerDialog.waitFor({ state: 'visible', timeout: 5000 })
-    await providerDialog.getByRole('button', { name: /Configure later|稍后配置/ }).click()
-    await page.locator('[role="presentation"]').waitFor({ state: 'hidden', timeout: 5000 })
-  } catch (error) {
-    const visibleDialogs = await page.getByRole('dialog').allTextContents()
-    throw new Error(`${String(error)}\nVisible dialogs:\n${visibleDialogs.join('\n---\n')}`)
+async function requireHtml(http, url) {
+  const response = await http.get(url)
+  const html = await response.text()
+  if (!response.ok() || !/<html/i.test(html)) {
+    throw new Error(`Harness root smoke failed: ${response.status()}`)
   }
+  return html
 }
 
 async function waitForElementSize(page, selector, expectedSize) {
@@ -91,25 +85,28 @@ async function waitForElementSize(page, selector, expectedSize) {
   }, { target: selector, expected: expectedSize })
 }
 
+const http = await request.newContext()
 try {
   runDsh(['plugin', '--profile', 'web', 'add', packagePath])
   const composed = runDsh(['--profile', 'web', '--dump-config'])
-  const occurrences = composed.match(/dsh-whale-pet/g)?.length ?? 0
-  if (occurrences < 1) throw new Error('dsh-whale-pet is absent from composed config')
+  const pluginEntry = /^- id: dsh-whale-pet$/gm
+  if (composed.match(pluginEntry)?.length !== 1) throw new Error('expected one dsh-whale-pet config entry')
 
   const installed = await startWeb()
   try {
-    await requireHtml(installed.url)
-    const bundleResponse = await fetch(`${installed.url}/plugins/dsh-whale-pet/client.js`)
+    const html = await requireHtml(http, installed.url)
+    const document = JSDOM.fragment(html)
+    const batch = document.querySelector('link[rel="preload"][as="script"][href*="dsh-whale-pet/client.js"]')
+    if (!batch) throw new Error('plugin is absent from the Harness client preload list')
+    const bundleResponse = await http.get(new URL(batch.getAttribute('href'), installed.url).href)
     const bundle = await bundleResponse.text()
-    if (!bundleResponse.ok || !bundle.includes('__ModuleLoader__.load')) {
-      throw new Error(`plugin client bundle smoke failed: ${bundleResponse.status}`)
+    if (!bundleResponse.ok() || !bundle.includes('window.__ModuleLoader__.load({ id: "dsh-whale-pet"')) {
+      throw new Error(`plugin client bundle smoke failed: ${bundleResponse.status()}`)
     }
     if (!skipBrowser) {
-      const { chromium } = await import('playwright')
       const browser = await chromium.launch({ headless: true })
       try {
-        const page = await browser.newPage()
+        const page = await browser.newPage({ locale: 'en-US' })
         const consoleErrors = []
         page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
         page.on('pageerror', error => { consoleErrors.push(`pageerror: ${error.message}`) })
@@ -120,7 +117,10 @@ try {
         } catch (error) {
           throw new Error(`${String(error)}\nBrowser errors:\n${consoleErrors.join('\n')}\nHarness output:\n${installed.output()}`)
         }
-        await dismissFirstRunNotice(page)
+        const notice = page.getByRole('dialog', { name: 'Preview Notice' })
+        await notice.getByRole('button', { name: 'Continue' }).click()
+        const onboarding = page.getByRole('dialog', { name: 'Get started' })
+        await page.addLocatorHandler(onboarding, () => onboarding.getByRole('button', { name: 'Close' }).click())
         const petButton = pet.getByRole('button')
         await waitForElementSize(page, '.dwp-pet', 256)
         await petButton.hover()
@@ -161,10 +161,11 @@ try {
 
   runDsh(['plugin', '--profile', 'web', 'remove', 'dsh-whale-pet'])
   const removedConfig = runDsh(['--profile', 'web', '--dump-config'])
-  if (removedConfig.includes('dsh-whale-pet')) throw new Error('plugin remains in config after uninstall')
+  if (removedConfig.match(pluginEntry)) throw new Error('plugin remains in config after uninstall')
   const removed = await startWeb()
-  try { await requireHtml(removed.url) } finally { await stop(removed.child) }
+  try { await requireHtml(http, removed.url) } finally { await stop(removed.child) }
   console.log(`Harness smoke OK in isolated DSH_HOME: ${dshHome}`)
 } finally {
+  await http.dispose()
   if (process.env.KEEP_SMOKE_HOME !== '1') await rm(dshHome, { recursive: true, force: true })
 }

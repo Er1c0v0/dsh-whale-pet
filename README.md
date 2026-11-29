@@ -12,19 +12,21 @@ A whale-girl desktop pet plugin for the [DeepSeek Harness](https://github.com/de
 
 - Mirrors five Harness states: idle, working, needs input, complete, and blocked.
 - Hugs a DeepSeek-whale-inspired pillow while idle, falls asleep after 40 seconds, startles awake, and plays one friendly three-pose wave when hovered or focused.
-- Shows privacy-safe activity summaries from Harness presentation metadata in bubbles that choose an on-screen position around the pet without covering the character.
+- Shows privacy-safe activity summaries based on active tool names and counts in bubbles that choose an on-screen position around the pet without covering the character.
 - Supports dragging, keyboard movement, position reset, collapse/restore, reduced motion, English, and Simplified Chinese.
 - Uses the official `shell.overlay` slot without patching Harness or scraping UI text.
 
 ## Install
 
-Requires Node.js 22.19+ or 24+ and DeepSeek Harness 0.1.0-rc.6.
+This source version targets DeepSeek Harness 0.2.2-rc.5 and Node.js 24.9+. Download and unzip the `dsh-whale-pet-package` artifact from a successful CI run, or build the tarball with the development commands below. From the directory containing it, run the following commands for the Web UI.
 
 ```bash
-dsh plugin --profile web add dsh-whale-pet@0.1.0
+dsh plugin --profile web add ./dsh-whale-pet-0.2.0.tgz
 dsh --profile web --dump-config
 dsh --profile web
 ```
+
+For Desktop, fully quit the app and run `dsh plugin --profile desktop add ./dsh-whale-pet-0.2.0.tgz` using the Desktop CLI, then reopen it. For Harness 0.1.0-rc.6, install `dsh-whale-pet@0.1.0`.
 
 The dump should contain exactly one `dsh-whale-pet` entry. The pet appears at the bottom-right of the Web UI.
 
@@ -62,6 +64,6 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for artwork and verification rules.
 
 ## Privacy and licenses
 
-The plugin reads only current-session status and provider-declared presentation metadata. It does not read tool arguments, prompts, model reasoning, or conversation text, and it makes no analytics requests. Preferences stay in browser-local storage.
+The plugin reads only current-session status, active tool names, and their count. It does not read tool arguments, prompts, model reasoning, or conversation text, and it makes no analytics requests. Preferences stay in browser-local storage.
 
 Code is licensed under [MIT](./LICENSE). Artwork is licensed under [CC BY 4.0](./LICENSES/CC-BY-4.0.txt); provenance and hashes are recorded in [ASSET_ATTRIBUTION.md](./ASSET_ATTRIBUTION.md).

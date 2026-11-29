@@ -1,10 +1,12 @@
-import type {
-  ClientContext, ConversationSnapshot, RunningToolCall, SessionListState,
-} from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionBinding, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import type { BlockedReason, PendingKind, PetRuntimeSnapshot } from './model.ts'
+import type { BlockedReason, PetRuntimeSnapshot } from './model.ts'
 
-type SessionsService = ClientContext['sessions']
+type PetServices = Pick<Context, 'sessions' | 'uiSession' | 'uiConversation'>
 type TimerHandle = ReturnType<typeof setTimeout>
 
 export interface PetRuntimeSourceOptions {
@@ -16,18 +18,7 @@ export interface PetRuntimeSourceOptions {
 
 const EMPTY_SNAPSHOT: PetRuntimeSnapshot = Object.freeze({ state: 'idle' })
 
-function extractActivityDetail(call: RunningToolCall | undefined): string | undefined {
-  if (call === undefined) return undefined
-  const view = call.callView
-  const text = view?.card === 'terminal'
-    ? view.description ?? view.title
-    : view?.title
-  if (text === undefined) return undefined
-  const normalized = text.replace(/\s+/gu, ' ').trim()
-  return normalized.length === 0 ? undefined : normalized
-}
-
-function extractBlockedReason(conversation: ConversationSnapshot): BlockedReason | undefined {
+function extractBlockedReason(conversation: SessionSnapshot): BlockedReason | undefined {
   if (conversation.openState === 'error' || conversation.openError !== null) return 'error'
   if (conversation.lastAgentError !== null) return 'agent-error'
   if (conversation.promptError !== null) return 'prompt-error'
@@ -47,7 +38,7 @@ function snapshotsEqual(a: PetRuntimeSnapshot, b: PetRuntimeSnapshot): boolean {
 }
 
 export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
-  readonly #sessions: SessionsService
+  readonly #ctx: PetServices
   readonly #readyDurationMs: number
   readonly #now: () => number
   readonly #setTimer: (callback: () => void, delay: number) => TimerHandle
@@ -55,23 +46,26 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
   readonly #listeners = new Set<() => void>()
 
   #snapshot: PetRuntimeSnapshot = EMPTY_SNAPSHOT
-  #listUnsubscribe: (() => void) | undefined
-  #sessionUnsubscribe: (() => void) | undefined
-  #sessionSource: HostObservable<ConversationSnapshot> | undefined
-  #currentId: SessionListState['current']
+  readonly #stopList: () => void
+  readonly #stopStatus: () => void
+  #stopSession?: () => void
+  #stopChat?: () => void
+  #binding?: SessionBinding
+  #chat?: HostObservable<ChatSnapshot | undefined>
   #previousRunning = false
   #workingSince: number | undefined
   #readyUntil = 0
   #readyTimer: TimerHandle | undefined
   #disposed = false
 
-  constructor(sessions: SessionsService, options: PetRuntimeSourceOptions = {}) {
-    this.#sessions = sessions
+  constructor(ctx: PetServices, options: PetRuntimeSourceOptions = {}) {
+    this.#ctx = ctx
     this.#readyDurationMs = options.readyDurationMs ?? 1600
     this.#now = options.now ?? Date.now
     this.#setTimer = options.setTimer ?? ((callback, delay) => setTimeout(callback, delay))
     this.#clearTimer = options.clearTimer ?? (handle => clearTimeout(handle))
-    this.#listUnsubscribe = sessions.list.subscribe(() => { this.#handleListChange() })
+    this.#stopList = ctx.sessions.list.subscribe(() => { this.#handleListChange() })
+    this.#stopStatus = ctx.uiSession.sessionStatus.subscribe(() => { this.#recompute() })
     this.#handleListChange()
   }
 
@@ -85,71 +79,46 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
-    this.#listUnsubscribe?.()
-    this.#listUnsubscribe = undefined
-    this.#sessionUnsubscribe?.()
-    this.#sessionUnsubscribe = undefined
-    this.#sessionSource = undefined
+    this.#stopList()
+    this.#stopStatus()
+    this.#stopSession?.()
+    this.#stopChat?.()
     this.#clearReady()
     this.#listeners.clear()
   }
 
   #handleListChange(): void {
     if (this.#disposed) return
-    const current = this.#sessions.list.getSnapshot().current
-    if (current !== this.#currentId) {
-      this.#bindCurrent(current)
-      return
-    }
-    if (current !== undefined && this.#sessionSource === undefined) {
-      this.#bindCurrent(current, true)
-      return
-    }
-    this.#recompute()
-  }
-
-  #bindCurrent(current: SessionListState['current'], force = false): void {
-    if (!force && current === this.#currentId) return
-    this.#sessionUnsubscribe?.()
-    this.#sessionUnsubscribe = undefined
-    this.#sessionSource = undefined
-    this.#clearReady()
-    this.#previousRunning = false
-    this.#workingSince = undefined
-    this.#currentId = current
-    if (current !== undefined) {
-      this.#sessionSource = this.#sessions.binding(current)?.session
-      this.#sessionUnsubscribe = this.#sessionSource?.subscribe(() => { this.#recompute() })
+    const { sessions, uiConversation } = this.#ctx
+    const main = Object.values(sessions.list.getSnapshot().byId)
+      .find(row => (row.retainedBy.mainView ?? 0) > 0)
+    const binding = main && sessions.binding(main.id)
+    if (binding !== this.#binding) {
+      this.#stopSession?.()
+      this.#stopChat?.()
+      this.#clearReady()
+      this.#previousRunning = false
+      this.#workingSince = undefined
+      this.#binding = binding
+      this.#chat = binding && uiConversation.binding(binding).target('chat')
+      this.#stopSession = binding?.session.subscribe(() => { this.#recompute() })
+      this.#stopChat = this.#chat?.subscribe(() => { this.#recompute() })
     }
     this.#recompute()
   }
 
   #recompute(): void {
     if (this.#disposed) return
-    const list = this.#sessions.list.getSnapshot()
-    const summary = this.#currentId === undefined ? undefined : list.byId[this.#currentId]
-    const conversation = this.#sessionSource?.getSnapshot()
+    const conversation = this.#binding?.session.getSnapshot()
     const now = this.#now()
     let next: PetRuntimeSnapshot = EMPTY_SNAPSHOT
 
-    if (summary !== undefined && conversation !== undefined) {
+    if (conversation !== undefined) {
       const running = conversation.running
-      const pendingKind: PendingKind | undefined = summary.pendingInteraction
-        ?? conversation.pending.at(0)?.kind
-      const runningCalls = conversation.runningCalls
-      const runningCall = runningCalls.at(-1)
-      const activity = runningCall?.name
-      const detail = extractActivityDetail(runningCall)
-      const activityKind = runningCall?.callView?.card
-      const activityCount = runningCalls.length
-      const activityFields = activity === undefined
-        ? {}
-        : {
-            activity,
-            activityCount,
-            ...(detail === undefined ? {} : { activityDetail: detail }),
-            ...(activityKind === undefined ? {} : { activityKind }),
-          }
+      const pending = this.#ctx.uiSession.sessionStatus.getSnapshot().get(conversation.sessionId)?.pendingInteraction
+      const runningCalls = this.#chat?.getSnapshot()?.legacy.runningCalls ?? []
+      const activity = runningCalls.at(-1)?.name
+      const activityFields = activity === undefined ? {} : { activity, activityCount: runningCalls.length }
       const blockedReason = extractBlockedReason(conversation)
 
       if (running) {
@@ -163,7 +132,9 @@ export class PetRuntimeSource implements HostObservable<PetRuntimeSnapshot> {
         this.#previousRunning = false
         this.#workingSince = undefined
         this.#clearReady()
-      } else if (pendingKind !== undefined) {
+      } else if (pending !== undefined) {
+        const kind = pending.kind
+        const pendingKind = kind === 'approval' || kind === 'plan-review' || kind === 'question' ? kind : undefined
         next = { state: 'needs_input', pendingKind, ...activityFields }
         this.#clearReady()
       } else if (running) {
